@@ -344,6 +344,7 @@ def generate_street_front_layout(
 
         poly_start_idx = len(buildings)
         edges = extract_block_edges(poly, min_length=min_edge_len, road_geom=road_geom)
+        edges.sort(key=lambda e: e.get("length", 0.0), reverse=True)
 
         for edge_idx, edge in enumerate(edges):
             if engine._is_limit_reached(buildings, placement_config):
@@ -447,5 +448,17 @@ def generate_street_front_layout(
                 placement_config=placement_config,
                 core_angle=core_angle,
             )
+
+        # Запрет отдельностоящих 1-секционных корпусов, кроме Б1 (TOWER) и М2
+        def _is_standalone_allowed(sec: SectionType) -> bool:
+            sid = (getattr(sec, "id", "") or "").lower()
+            sname = (getattr(sec, "name", "") or "").lower()
+            cat = (getattr(sec, "category", "") or "").upper()
+            return "б1" in sname or "b1" in sid or cat == "TOWER" or "м2" in sname or "m2" in sid
+
+        buildings[poly_start_idx:] = [
+            b for b in buildings[poly_start_idx:]
+            if len(b.sections) != 1 or _is_standalone_allowed(b.sections[0].section_type)
+        ]
 
     return buildings
