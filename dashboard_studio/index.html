@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оценка участка — MVP</title>
+  <link rel="stylesheet" href="radix-themes.css">
+  <link rel="stylesheet" href="style.css?v=3.1_mvp">
+</head>
+<body class="radix-themes light-theme light" data-accent-color="slate">
+
+<div class="studio-app">
+
+  <!-- ======================================================================
+       HEADER
+       ====================================================================== -->
+  <header class="studio-header">
+    <div class="brand-section">
+      <a href="#" class="brand-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+        <span>SiteEval MVP</span>
+      </a>
+      <span class="parcel-badge" id="hdr-parcel-badge">Ожидание ЗУ</span>
+    </div>
+
+    <!-- PIPELINE STEPPER -->
+    <div class="stepper-container">
+      <div class="stepper-step active" id="stepper-step-1" role="button" tabindex="0">
+        <span class="stepper-circle">1</span>
+        <span>Шаг 1: Участок</span>
+      </div>
+      <span class="stepper-arrow">→</span>
+      <div class="stepper-step" id="stepper-step-2" style="opacity: 0.6;" role="button" tabindex="0">
+        <span class="stepper-circle">2</span>
+        <span>Шаг 2: УДС и кварталы</span>
+      </div>
+      <span class="stepper-arrow">→</span>
+      <div class="stepper-step" id="stepper-step-3" style="opacity: 0.35;" role="button" tabindex="0">
+        <span class="stepper-circle">3</span>
+        <span>Шаг 3: Застройка и ТЭП</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="angle-btn" id="btn-header-sections" style="padding: 5px 10px; font-size: 12px; font-weight: 600;">🏢 Секции</button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       3-COLUMN WORKSPACE
+       ====================================================================== -->
+  <div class="studio-workspace">
+
+    <!-- --------------------------------------------------------------------
+         LEFT PANEL (360px)
+         -------------------------------------------------------------------- -->
+    <aside class="left-panel">
+
+      <!-- ==================================================================
+           ШАГ 1: ПОСАДКА УЧАСТКА
+           ================================================================== -->
+      <div id="panel-step-1-content" class="step-panel-container">
+        <div class="panel-scroll-content">
+
+          <div class="panel-hero">
+            <div class="panel-hero-title">
+              <span>Шаг 1: Участок</span>
+              <span class="val-tag" id="panel-hero-area">— га</span>
+            </div>
+            <div class="panel-hero-desc">
+              Загрузка границ ЗУ по кадастровому номеру (ПКК) или по координатам (широта, долгота).
+            </div>
+          </div>
+
+          <!-- ВЫБОР РЕЖИМА ВВОДА (2 РЕЖИМА) -->
+          <div class="tool-section">
+            <div class="tool-section-head">
+              <span>Источник границ ЗУ</span>
+            </div>
+            <div class="mode-segmented-control mode-segmented-2">
+              <button class="mode-btn active" id="btn-mode-cadastre" data-mode="cadastre">1. По ПКК</button>
+              <button class="mode-btn" id="btn-mode-points" data-mode="points">2. Координаты (широта, долгота)</button>
+            </div>
+
+            <!-- PANE 1: ПО ПКК -->
+            <div class="mode-pane active" id="pane-mode-cadastre">
+              <div class="form-group">
+                <label class="form-label" for="input-cad-num">Кадастровый номер ЗУ</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="input-cad-num" placeholder="00:00:0000000:0000" autocomplete="off">
+                  <button class="btn-primary-action" id="btn-fetch-pkk" style="white-space: nowrap; padding: 6px 12px; font-weight:600;">Найти</button>
+                </div>
+                <div id="pkk-badge" style="display:none; font-size:11px; margin-top:4px; font-weight:600;"></div>
+              </div>
+            </div>
+
+            <!-- PANE 2: КООРДИНАТЫ (ШИРОТА, ДОЛГОТА) -->
+            <div class="mode-pane" id="pane-mode-points">
+              <div class="form-group">
+                <label class="form-label" for="textarea-coords">Координаты (Широта, Долгота)</label>
+                <textarea id="textarea-coords" rows="5" placeholder="56.8389 60.6057&#10;56.8395 60.6072&#10;56.8378 60.6080"></textarea>
+              </div>
+
+              <button class="btn-primary-action" id="btn-apply-coords" style="width:100%; padding:8px 12px; font-weight:600; justify-content:center;">
+                Применить координаты
+              </button>
+              <div id="digitize-status-badge" style="display:none; font-size:11px; color:var(--success); margin-top:4px; font-weight:600;"></div>
+            </div>
+
+            <!-- СООБЩЕНИЕ ОБ ОШИБКЕ ШАГА 1 -->
+            <div id="step1-error-box" class="step1-error-box" style="display:none;"></div>
+          </div>
+
+          <!-- АВТООПРЕДЕЛЁННАЯ ЗОНА ИНСОЛЯЦИИ (READ-ONLY) -->
+          <div class="tool-section">
+            <div class="tool-section-head">
+              <span>Инсоляция (СанПиН 1.2.3685-21)</span>
+            </div>
+            <div class="insol-zone-readonly" id="step1-insolation-zone-row">
+              <span class="insol-zone-dot"></span>
+              <span id="step1-insolation-zone-label">Определяется после загрузки ЗУ</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ФИКСАЦИЯ УЧАСТКА ДЛЯ ПЕРЕХОДА К ШАГУ 2 -->
+        <div class="panel-footer" id="panel-step-1-footer">
+          <button class="btn-lock-site" id="btn-lock-site">
+            <span id="btn-lock-text">Зафиксировать участок и перейти к УДС →</span>
+          </button>
+        </div>
+      </div> <!-- /#panel-step-1-content -->
+
+      <!-- ==================================================================
+           ШАГ 2: НАРЕЗКА УДС И ПОДКВАРТАЛОВ
+           ================================================================== -->
+      <div id="panel-step-2-content" class="step-panel-container" style="display: none;">
+        <div class="panel-scroll-content">
+
+          <div class="panel-hero">
+            <div class="panel-hero-title">
+              <span>Шаг 2: УДС и кварталы</span>
+              <span class="val-tag" id="panel-hero-blocks">— кварталов</span>
+            </div>
+            <div class="panel-hero-desc">
+              Ручное черчение магистральных осей и автоматическая нарезка на кварталы (BSP).
+            </div>
+          </div>
+
+          <!-- ПАРАМЕТРЫ КОРИДОРА И НАРЕЗКИ КВАРТАЛОВ -->
+          <div class="tool-section">
+            <div class="tool-section-head">
+              <span>Параметры нарезки</span>
+              <span class="val-tag" id="val-block-seed">Вариант #0</span>
+            </div>
+
+            <div class="form-group">
+              <div class="form-label">
+                <span>Ширина коридора улицы</span>
+                <span class="val-tag" id="val-road-width">8.0 м</span>
+              </div>
+              <input type="range" id="slider-road-width" min="6" max="30" step="0.5" value="8">
+            </div>
+
+            <div class="form-group">
+              <div class="form-label">
+                <label for="input-min-block-area">Мин. размер квартала (га)</label>
+              </div>
+              <input type="text" id="input-min-block-area" value="1.5" placeholder="1.5 или 1,5">
+            </div>
+
+            <div style="display: flex; gap: 6px; margin-top: 6px;">
+              <button type="button" class="btn-primary-action" id="btn-bsp-next" style="flex: 1; padding: 8px 10px; font-weight: 600; justify-content: center;">
+                Перебрать нарезку
+              </button>
+              <button type="button" class="angle-btn" id="btn-bsp-reset" style="padding: 8px 10px; font-weight: 600;" title="Сбросить вариант нарезки (seed = 0)">
+                Сброс
+              </button>
+            </div>
+          </div>
+
+          <!-- СВОБОДНОЕ ЧЕРЧЕНИЕ УДС -->
+          <div class="tool-section">
+            <div class="tool-section-head">
+              <span>Свободное черчение осей</span>
+              <span class="val-tag" id="val-custom-count">0 улиц</span>
+            </div>
+
+            <div style="display: flex; gap: 6px;">
+              <button class="btn-primary-action" id="btn-draw-road" style="flex: 1; padding: 8px 12px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px;">
+                <span id="btn-draw-icon">✏️</span>
+                <span id="btn-draw-text">Начертить улицу на плане</span>
+              </button>
+              <button class="angle-btn" id="btn-clear-roads" style="padding: 8px 10px; color: var(--danger); font-weight:600;" title="Очистить начерченные улицы">↺ Сброс</button>
+            </div>
+
+            <button class="btn-primary-action" id="btn-finish-current-road" type="button" style="display: none; width: 100%; margin-top: 6px; padding: 7px 10px; font-size: 12px; font-weight:600; background: var(--success); color: #020617; border-color: var(--success-border); justify-content: center; align-items: center; gap: 6px;">
+              <span>✓ Завершить улицу (ПКМ / Enter)</span>
+            </button>
+
+            <div class="draw-road-hint" id="draw-road-hint" style="margin-top: 8px; font-size: 11.5px; color: var(--text-secondary); line-height: 1.4; padding: 8px; background: rgba(56, 189, 248, 0.05); border: 1px dashed var(--accent-border); border-radius: var(--radius-sm);">
+              Кликните «Начертить улицу на плане», затем задайте ось на 2D плане. Правый клик (ПКМ) или Enter — завершить улицу.
+            </div>
+
+            <div id="custom-roads-list" style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;"></div>
+          </div>
+
+          <!-- ПРЕДЕЛЬНЫЕ ПАРАМЕТРЫ ЗАСТРОЙКИ -->
+          <div class="tool-section">
+            <div class="tool-section-head">
+              <span>Предельные параметры застройки</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div>
+                <div class="form-label">
+                  <span>Предельная высота (м)</span>
+                  <span class="val-tag" id="val-step3-height">45 м</span>
+                </div>
+                <input type="range" id="slider-step3-height" min="18" max="150" value="45" step="1">
+              </div>
+
+              <div>
+                <div class="form-label">
+                  <label for="input-building-gap">Расстояние между домами (м)</label>
+                </div>
+                <input type="number" id="input-building-gap" min="6" max="50" step="1" value="18">
+              </div>
+
+              <div>
+                <div class="form-label">
+                  <span>Макс. секций в доме</span>
+                  <span class="val-tag" id="label-step3-max-sections">8 секций</span>
+                </div>
+                <input type="range" id="slider-step3-max-sections" min="2" max="12" value="8" step="1">
+              </div>
+
+              <div>
+                <div class="form-label">
+                  <span>Макс. процент застройки Кз (%)</span>
+                  <span class="val-tag" id="val-step3-bcr">40%</span>
+                </div>
+                <input type="range" id="slider-step3-bcr" min="10" max="60" value="40" step="1">
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ФУТЕР ШАГА 2 -->
+        <div class="panel-footer" style="display: flex; gap: 8px;">
+          <button class="angle-btn" id="btn-step2-back" style="flex: 0.85; padding: 10px 8px; font-weight:600; justify-content:center;">
+            ← К участку
+          </button>
+          <button class="btn-primary-action" id="btn-generate-layout" style="flex: 1.45; padding: 10px 8px; font-weight:700; font-size: 12.5px; justify-content:center; background: var(--success); border-color: var(--success-border); color: #020617;">
+            ⚡ Рассчитать застройку
+          </button>
+        </div>
+      </div> <!-- /#panel-step-2-content -->
+
+      <!-- ==================================================================
+           ШАГ 3: ГЕНЕРАЦИЯ ЗАСТРОЙКИ И ТЭП
+           ================================================================== -->
+      <div class="step-panel-container" id="panel-step-3-content" style="display: none;">
+        <div class="panel-scroll-content">
+
+          <div class="panel-hero">
+            <div class="panel-hero-title">
+              <span>Шаг 3: Застройка и ТЭП</span>
+              <span class="val-tag" id="panel-hero-step3-tag">Результаты</span>
+            </div>
+            <div class="panel-hero-desc">
+              3 варианта посадки корпусов по фронту кварталов с проверкой инсоляции (СанПиН) и ТЭП.
+            </div>
+          </div>
+
+          <!-- ИНСОЛЯЦИЯ И ПЕРЕСЧЁТ -->
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+              <button type="button" class="angle-btn" id="btn-toggle-proj-insol" style="padding: 8px 6px; font-weight: 600; font-size: 11.5px; justify-content: center; color: var(--accent);">
+                ☀️ Фасады проекта
+              </button>
+              <button type="button" class="angle-btn" id="btn-toggle-surr-insol" style="padding: 8px 6px; font-weight: 600; font-size: 11.5px; justify-content: center; color: var(--accent);">
+                🏘️ Фасады окружения
+              </button>
+            </div>
+            <button type="button" class="btn-primary-action" id="btn-recalc-step3" style="width: 100%; padding: 9px 10px; font-weight: 700; font-size: 12.5px; justify-content: center;">
+              ⚡ Пересчитать
+            </button>
+          </div>
+
+          <!-- ЭКСПОРТ (2 КНОПКИ) -->
+          <div class="tool-section" style="margin-top: 4px;">
+            <div class="tool-section-head">
+              <span>Экспорт</span>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+              <button type="button" class="angle-btn" id="btn-export-3d" style="padding:8px 6px; font-size:11.5px; font-weight:600; justify-content:center;">
+                3D (.HTML)
+              </button>
+              <button type="button" class="angle-btn" id="btn-export-report" style="padding:8px 6px; font-size:11.5px; font-weight:600; justify-content:center;">
+                Отчёт ТЭП (.TXT)
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ФУТЕР ШАГА 3 -->
+        <div class="panel-footer" style="display: flex; gap: 8px;">
+          <button class="angle-btn" id="btn-step3-back" style="flex: 1; padding: 10px 8px; font-weight:600; justify-content:center;">
+            ← Изменить УДС и параметры
+          </button>
+        </div>
+      </div> <!-- /#panel-step-3-content -->
+
+    </aside>
+
+    <!-- --------------------------------------------------------------------
+         CENTER CANVAS: 2D / 3D МОДЕЛЬ
+         -------------------------------------------------------------------- -->
+    <main class="center-canvas">
+
+      <div class="canvas-top-bar">
+        <div class="canvas-view-toggle">
+          <button class="canvas-tab-btn active" data-view="svg" id="tab-canvas-svg">
+            <span>2D</span>
+          </button>
+          <button class="canvas-tab-btn" data-view="3d" id="tab-canvas-3d">
+            <span>3D</span>
+          </button>
+        </div>
+
+        <div class="canvas-basemap-bar" id="canvas-basemap-bar" style="display: flex;">
+          <span class="layers-bar-label">Подложка:</span>
+          <button class="basemap-pill-btn active" data-basemap="osm" id="btn-bm-osm" type="button">OSM</button>
+          <button class="basemap-pill-btn" data-basemap="satellite" id="btn-bm-satellite" type="button">Спутник</button>
+          <button class="basemap-pill-btn" data-basemap="light" id="btn-bm-light" type="button">Светлая</button>
+          <button class="basemap-pill-btn" data-basemap="none" id="btn-bm-none" type="button">CAD</button>
+          <div class="basemap-opacity-wrap" title="Прозрачность картографической подложки">
+            <input type="range" id="slider-basemap-opacity" min="15" max="100" value="80" step="5" class="basemap-opacity-slider">
+            <span id="label-basemap-opacity" class="basemap-opacity-val">80%</span>
+          </div>
+        </div>
+
+        <div class="canvas-layers-bar" id="canvas-layers-bar" style="display: flex;">
+          <span class="layers-bar-label">Слои:</span>
+          <button class="layer-pill-btn active" data-layer="road" id="btn-toggle-road" type="button">
+            <span class="layer-pill-dot" style="background:#fbbf24;"></span>
+            <span>УДС</span>
+          </button>
+          <button class="layer-pill-btn" data-layer="fire" id="btn-toggle-fire" type="button">
+            <span class="layer-pill-dot" style="background:#ef4444;"></span>
+            <span>Пожарные</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PANE 1: 2D VECTOR SVG -->
+      <div class="canvas-pane active" id="pane-svg">
+        <div class="canvas-empty-state" id="canvas-empty-state">
+          <div class="empty-state-card">
+            <div class="empty-state-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+            </div>
+            <div class="empty-state-title">Участок не задан</div>
+            <div class="empty-state-desc">
+              Введите кадастровый номер или координаты (широта, долгота) в левой панели.
+            </div>
+          </div>
+        </div>
+
+        <svg id="svg-canvas" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="cad-grid-pattern" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255, 255, 255, 0.04)" stroke-width="1"/>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#cad-grid-pattern)"/>
+          <g id="svg-world" transform="matrix(1 0 0 1 0 0)">
+            <g id="svg-basemap-layer"></g>
+            <g id="svg-site-bound-layer"></g>
+            <g id="svg-road-corridor-layer"></g>
+            <g id="svg-road-buffer-layer"></g>
+            <g id="svg-road-centerlines-layer"></g>
+            <g id="svg-sub-blocks-layer"></g>
+            <g id="svg-fire-safety-layer"></g>
+            <g id="svg-buildings-layer"></g>
+            <g id="svg-sections-layer"></g>
+            <g id="svg-road-handles-layer"></g>
+            <g id="svg-road-drawing-layer"></g>
+          </g>
+        </svg>
+        <div id="svg-building-popover" class="svg-building-popover" style="display: none;"></div>
+      </div>
+
+      <!-- PANE 3: 3D MODEL -->
+      <div class="canvas-pane" id="pane-3d">
+        <iframe id="iframe-3d" src="viewer_3d.html" style="width:100%; height:100%; border:0;" title="3D модель застройки"></iframe>
+
+        <!-- ПЕРЕКЛЮЧАТЕЛЬ ВАРИАНТОВ В 3D (var_1 / var_2 / var_3) -->
+        <div id="dock-3d-scenarios" style="display: none; position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: auto;">
+          <div class="dock-scenarios-container">
+            <span class="dock-scenarios-label">Вариант:</span>
+            <div id="dock-scenario-buttons" style="display: flex; align-items: center; gap: 4px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВСПЛЫВАЮЩАЯ КНОПКА ПЕРЕСЧЕТА -->
+      <div class="floating-recalc-wrap" id="floating-recalc-wrap" style="display: none;">
+        <button type="button" class="floating-recalc-btn" id="btn-floating-recalc" title="Пересчитать застройку с обновлёнными параметрами">
+          <span class="recalc-pulse-dot"></span>
+          <span class="recalc-text">Пересчитать</span>
+        </button>
+      </div>
+
+      <!-- CANVAS LOADING PROGRESS OVERLAY -->
+      <div class="canvas-loading-overlay" id="canvas-loading-overlay" style="display:none; transition: opacity 0.25s ease;">
+        <div class="calc-progress-modal">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div class="loading-spinner" style="width: 20px; height: 20px; border-width: 2.5px;"></div>
+              <div style="font-weight: 700; font-size: 14px;">Расчёт застройки</div>
+            </div>
+            <span id="calc-progress-pct-badge" class="calc-progress-badge">15%</span>
+          </div>
+          <div class="calc-progress-track">
+            <div id="calc-progress-bar-fill" class="calc-progress-fill"></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 2px;">
+            <div id="canvas-loading-text" style="font-weight: 600; font-size: 12.5px;">Размещение корпусов...</div>
+            <div id="canvas-loading-subtext" style="font-size: 11px; opacity: 0.75;">Расчёт инсоляции и ТЭП</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ПЛАВАЮЩИЕ КНОПКИ ЗУМА ДЛЯ 2D CAD -->
+      <div class="canvas-zoom-buttons" id="cad-zoom-controls" style="display:none;">
+        <button class="zoom-tool-btn" id="btn-zoom-in" title="Приблизить">+</button>
+        <button class="zoom-tool-btn" id="btn-zoom-reset" title="Показать весь участок" style="font-size:11px;">⌂</button>
+        <button class="zoom-tool-btn" id="btn-zoom-out" title="Отдалить">−</button>
+      </div>
+
+      <!-- СТАТУС-БАР -->
+      <div class="canvas-status-bar">
+        <div class="compass-tag">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" id="compass-svg" style="transition: transform 0.2s ease;">
+            <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
+          </svg>
+          <span id="compass-north">СЕВЕР</span>
+        </div>
+        <span style="color: var(--border-default);">|</span>
+        <span id="label-coords">WGS-84: [—]</span>
+        <span style="color: var(--border-default);">|</span>
+        <span id="label-dimensions">Габариты: —</span>
+      </div>
+    </main>
+
+    <!-- --------------------------------------------------------------------
+         RIGHT PANEL (340px)
+         -------------------------------------------------------------------- -->
+    <aside class="right-panel">
+
+      <!-- ==================================================================
+           ШАГ 1: ПАСПОРТ УЧАСТКА
+           ================================================================== -->
+      <div class="right-panel-content" id="right-panel-step-1">
+        <div class="right-panel-head">
+          <div class="right-panel-title">Паспорт участка</div>
+          <div class="right-panel-desc">Геопривязка и базовые параметры ЗУ</div>
+        </div>
+
+        <div class="verification-card unverified" id="verification-card">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0; margin-top:1px;">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <div>
+            <div style="font-weight:700; color:var(--text-primary);" id="verif-title">Участок не выбран</div>
+            <div style="color:var(--text-secondary); margin-top:2px;" id="verif-desc">Загрузите участок по ПКК или координатам (широта, долгота).</div>
+          </div>
+        </div>
+
+        <div class="tool-section">
+          <div class="tool-section-head">Характеристики ЗУ</div>
+          <table class="passport-table">
+            <tbody>
+              <tr><td>Кадастровый номер</td><td id="p-cad">—</td></tr>
+              <tr><td>Площадь</td><td id="p-area-ha">—</td></tr>
+              <tr><td>Площадь (м²)</td><td id="p-area-sqm">—</td></tr>
+              <tr><td>Регион</td><td id="p-region">—</td></tr>
+              <tr><td>Адрес</td><td id="p-address">—</td></tr>
+              <tr><td>Габариты</td><td id="p-dimensions">—</td></tr>
+              <tr><td>Пятно застройки</td><td id="p-buildable-area" class="cell-accent">—</td></tr>
+              <tr><td>Зона инсоляции (СанПиН)</td><td id="p-insolation-zone">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           ШАГ 2: БАЛАНС ТЕРРИТОРИИ И ПОДКВАРТАЛЫ
+           ================================================================== -->
+      <div class="right-panel-content" id="right-panel-step-2" style="display: none;">
+        <div class="right-panel-head">
+          <div class="right-panel-title">Баланс территории и кварталы</div>
+          <div class="right-panel-desc">Параметры УДС и нарезки планировочных кварталов</div>
+        </div>
+
+        <div class="verification-card verified" id="verif-card-step2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0; margin-top:1px;">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <div>
+            <div style="font-weight:700; color:var(--text-primary);" id="verif-title-step2">УДС сформирована</div>
+            <div style="color:var(--text-secondary); margin-top:2px;" id="verif-desc-step2">
+              Выделено кварталов: <b id="verif-blocks-count" style="color:var(--accent);">—</b>.
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-section">
+          <div class="tool-section-head">Баланс территории</div>
+          <table class="passport-table">
+            <tbody>
+              <tr><td>Площадь ЗУ (брутто)</td><td id="tb-site-area">—</td></tr>
+              <tr><td>Площадь коридоров УДС</td><td id="tb-roads-area" style="color: var(--warning); font-weight: 700;">—</td></tr>
+              <tr><td>Доля УДС</td><td id="tb-roads-share">—</td></tr>
+              <tr><td>Буфер отступов УДС</td><td id="tb-buffer-area">—</td></tr>
+              <tr><td>Площадь кварталов</td><td id="tb-blocks-area" class="cell-accent" style="color: var(--success); font-weight: 700;">—</td></tr>
+              <tr><td>Доля застройки</td><td id="tb-blocks-share">—</td></tr>
+              <tr><td>Протяжённость УДС</td><td id="tb-roads-length">—</td></tr>
+              <tr><td>Кварталов</td><td id="tb-blocks-count">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tool-section">
+          <div class="tool-section-head">
+            <span>Ведомость кварталов</span>
+            <span class="val-tag" id="tb-blocks-badge">0 кварталов</span>
+          </div>
+          <div style="max-height: 240px; overflow-y: auto; border: 1px solid var(--border-default); border-radius: var(--radius-sm);">
+            <table class="passport-table sub-blocks-table" id="table-sub-blocks">
+              <thead>
+                <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-default); font-size: 11px; color: var(--text-secondary);">
+                  <th style="padding: 6px 8px; text-align: left; width: 22%;">Квартал</th>
+                  <th style="padding: 6px 8px; text-align: right; width: 44%;">Площадь</th>
+                  <th style="padding: 6px 8px; text-align: right; width: 34%;">Доля ЗУ</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-sub-blocks">
+                <tr><td colspan="3" style="text-align: center; color: var(--text-muted); padding: 12px;">УДС не нарезана</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           ШАГ 3: ТЭП ЗАСТРОЙКИ И ИНСОЛЯЦИЯ (САНПИН)
+           ================================================================== -->
+      <div class="right-panel-content" id="right-panel-step-3" style="display: none;">
+        <div class="right-panel-head">
+          <div class="right-panel-title">ТЭП застройки и инсоляция</div>
+          <div class="right-panel-desc">Основные показатели выбранного варианта</div>
+        </div>
+
+        <div class="verification-card verified" id="verif-card-step3">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0; margin-top:1px;">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <div>
+            <div style="font-weight:700; color:var(--text-primary);" id="verif-title-step3">Ожидание расчёта</div>
+            <div style="color:var(--text-secondary); margin-top:2px;" id="verif-desc-step3">
+              Корпусов: <b id="verif-buildings-count" style="color:var(--accent);">—</b>, секций: <b id="verif-sections-count" style="color:var(--accent);">—</b>.
+            </div>
+          </div>
+        </div>
+
+        <!-- ИНСОЛЯЦИЯ (САНПИН) -->
+        <div class="tool-section">
+          <div class="tool-section-head">
+            <span>Инсоляция (СанПиН)</span>
+            <span class="badge-status" id="badge-insol-status">—</span>
+          </div>
+          <table class="passport-table">
+            <tbody>
+              <tr>
+                <td>Соблюдение нормы</td>
+                <td id="tep-insol-pct" style="font-weight:700;">— %</td>
+              </tr>
+              <tr>
+                <td>Норматив</td>
+                <td id="tep-insol-norm" style="font-weight:600;">—</td>
+              </tr>
+              <tr>
+                <td>Влияние на окружение</td>
+                <td id="tep-insol-surr-impact" style="font-weight:600;">—</td>
+              </tr>
+              <tr>
+                <td>Затенение окружением (OSM)</td>
+                <td id="tep-insol-surr" style="font-weight:600;">—</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div id="surrounding-overrides-status" style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; background:rgba(37,99,235,0.06); border:1px dashed var(--accent-border); border-radius:var(--radius-sm); padding:6px 8px;">
+            <span style="font-size:11px; font-weight:600; color:var(--text-secondary);" id="surr-overrides-count-text">Правок высоты окружения: 0</span>
+            <button type="button" class="angle-btn" id="btn-reset-surr-overrides" style="font-size:10px; padding:2px 6px; color:var(--danger); display:none;">Сбросить</button>
+          </div>
+        </div>
+
+        <!-- БАЗОВЫЕ ТЭП ЗАСТРОЙКИ -->
+        <div class="tool-section">
+          <div class="tool-section-head">
+            <span>ТЭП застройки</span>
+            <span class="val-tag" id="val-tep-typology-badge">STREET_FRONT</span>
+          </div>
+          <table class="passport-table">
+            <tbody>
+              <tr>
+                <td>Общая площадь (GFA)</td>
+                <td id="tep-gfa" class="cell-accent" style="font-weight:700; color:var(--accent);">—</td>
+              </tr>
+              <tr>
+                <td>Жилая площадь</td>
+                <td id="tep-living" style="font-weight:600;">—</td>
+              </tr>
+              <tr>
+                <td>Коммерция (1 этажи)</td>
+                <td id="tep-comm">—</td>
+              </tr>
+              <tr>
+                <td>Пятно застройки</td>
+                <td id="tep-footprint">—</td>
+              </tr>
+              <tr>
+                <td>Процент застройки (Кз)</td>
+                <td id="tep-bcr" style="font-weight:700;">—</td>
+              </tr>
+              <tr>
+                <td>Плотность (КПО / FAR)</td>
+                <td id="tep-far" style="font-weight:700;">—</td>
+              </tr>
+              <tr>
+                <td>Расчётное население</td>
+                <td id="tep-pop">—</td>
+              </tr>
+              <tr>
+                <td>Всего квартир</td>
+                <td id="tep-apts">—</td>
+              </tr>
+              <tr>
+                <td>Корпусов / Секций</td>
+                <td id="tep-buildings-sections">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- КВАРТИРОГРАФИЯ (АГРЕГАЦИЯ ПО СЕКЦИЯМ) -->
+        <div class="tool-section">
+          <div class="tool-section-head">
+            <span>Квартирография по секциям</span>
+          </div>
+          <table class="passport-table">
+            <thead>
+              <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-default); font-size: 10.5px; color: var(--text-secondary);">
+                <th style="padding: 4px 6px; text-align: center;">Студии</th>
+                <th style="padding: 4px 6px; text-align: center;">1-к</th>
+                <th style="padding: 4px 6px; text-align: center;">2-к</th>
+                <th style="padding: 4px 6px; text-align: center;">3-к</th>
+                <th style="padding: 4px 6px; text-align: center;">4-к</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="font-weight: 700; font-variant-numeric: tabular-nums;">
+                <td id="tep-apt-studio" style="text-align: center;">—</td>
+                <td id="tep-apt-1k" style="text-align: center;">—</td>
+                <td id="tep-apt-2k" style="text-align: center;">—</td>
+                <td id="tep-apt-3k" style="text-align: center;">—</td>
+                <td id="tep-apt-4k" style="text-align: center;">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- ИНСПЕКТОР ВЫБРАННОЙ СЕКЦИИ -->
+        <div class="tool-section" id="section-inspector-card">
+          <div class="tool-section-head">
+            <span>Инспектор секции</span>
+            <span class="val-tag" id="section-inspector-tag">—</span>
+          </div>
+          <div id="section-inspector-body" style="font-size: 11.5px; color: var(--text-secondary); line-height: 1.45;">
+            Кликните по секции на 2D плане или в 3D модели для просмотра характеристик.
+          </div>
+        </div>
+
+        <!-- ЭКСПЛИКАЦИЯ КОРПУСОВ -->
+        <div class="tool-section">
+          <div class="tool-section-head">
+            <span>Корпуса</span>
+            <span class="val-tag" id="val-buildings-count-badge">—</span>
+          </div>
+          <div style="max-height: 200px; overflow-y: auto; border: 1px solid var(--border-default); border-radius: var(--radius-sm);">
+            <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
+              <thead>
+                <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-default); font-size: 11px; color: var(--text-secondary);">
+                  <th style="padding: 6px 8px; text-align: left;">Корпус</th>
+                  <th style="padding: 6px 8px; text-align: center;">Этажи</th>
+                  <th style="padding: 6px 8px; text-align: right;">GFA (м²)</th>
+                  <th style="padding: 6px 8px; text-align: right;">Кв.</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-buildings-explication">
+                <tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 12px;">Застройка не рассчитана</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+  </div> <!-- /.studio-workspace -->
+
+</div> <!-- /.studio-app -->
+
+<!-- МОДАЛЬНОЕ ОКНО: БИБЛИОТЕКА СЕКЦИЙ (READ-ONLY) -->
+<div class="modal-backdrop" id="modal-sections-table" role="dialog" aria-modal="true" aria-labelledby="modal-sections-title">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="modal-sections-title" style="font-weight:700; font-size:15px;">🏢 Библиотека типовых секций</span>
+        <span class="val-tag" id="modal-sections-count">—</span>
+      </div>
+      <button type="button" class="modal-close" id="btn-close-sections-modal" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="sections-lib-wrap">
+        <table class="sections-lib-table">
+          <thead>
+            <tr>
+              <th>Марка</th>
+              <th>Тип</th>
+              <th class="num">Ш × Г (м)</th>
+              <th class="num">Этажи (min–max)</th>
+              <th class="num">Площадь этажа (м²)</th>
+              <th class="num">Квартир/эт.</th>
+              <th>1-й этаж</th>
+              <th>BIM</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-sections-library">
+            <tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">Загрузка каталога...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:flex-end;">
+      <button type="button" class="angle-btn" id="btn-close-sections-modal-footer" style="padding:7px 14px; font-weight:600;">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: BIM-МОДЕЛЬ СЕКЦИИ -->
+<div class="modal-backdrop" id="modal-bim-viewer" role="dialog" aria-modal="true" aria-labelledby="modal-bim-title" style="z-index: 1100;">
+  <div class="modal-box" style="width:94vw; max-width:1400px; height:88vh; display:flex; flex-direction:column;">
+    <div class="modal-header">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="modal-bim-title" style="font-weight:700; font-size:15px;">🏗️ BIM-модель секции Ш1</span>
+      </div>
+      <button type="button" class="modal-close" id="btn-close-bim-modal" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-body" style="flex:1; padding:0; overflow:hidden; display:flex;">
+      <iframe id="bim-viewer-iframe" src="about:blank" style="width:100%; height:100%; border:none; flex:1;" title="BIM-модель секции Ш1"></iframe>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=3.0_mvp"></script>
+</body>
+</html>

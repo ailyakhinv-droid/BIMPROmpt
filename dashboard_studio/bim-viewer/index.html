@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Секция 3 (Ш1-5.2) — 3D / Планировки / ТЭП</title>
+    <script type="module" crossorigin src="./assets/index-CfnDmVRG.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CK0qfwij.css">
+  </head>
+  <body>
+    <main id="app">
+      <!-- Left column (~35%): 3D Exploded IFC + Stage selector -->
+      <section class="col-left" aria-label="3D модель секции">
+        <div class="viewer-3d-wrap">
+          <div id="ifc-viewport" class="ifc-viewport"></div>
+
+          <div class="viewer-floating-toolbar">
+            <label class="explode-control" for="explode-gap-slider">
+              <span class="explode-label">Разнесение</span>
+              <input
+                type="range"
+                id="explode-gap-slider"
+                min="0"
+                max="12"
+                step="0.5"
+                value="4"
+              />
+              <span id="explode-gap-value" class="explode-value">4.0 м</span>
+            </label>
+            <button id="reset-camera-btn" class="floating-btn" type="button" title="Сбросить камеру">
+              Сброс камеры
+            </button>
+          </div>
+
+          <div id="ifc-status-badges" class="ifc-status-badges" aria-live="polite"></div>
+        </div>
+
+        <nav class="stage-selector" aria-label="Выбор типа этажа">
+          <button type="button" class="stage-btn" data-stage="first">ПЕРВЫЙ ЭТАЖ</button>
+          <button type="button" class="stage-btn" data-stage="typical">ТИПОВОЙ ЭТАЖ</button>
+          <button type="button" class="stage-btn" data-stage="top">ПОСЛЕДНИЙ ЭТАЖ</button>
+        </nav>
+      </section>
+
+      <!-- Center column (~42%): 2D PNG Floorplan Viewer -->
+      <section class="col-center" aria-label="Поэтажный план">
+        <div id="plan-container" class="plan-container"></div>
+      </section>
+
+      <!-- Right column (~23%, min-width 290px): TEP Sidebar -->
+      <aside class="col-right" aria-label="Технико-экономические показатели">
+        <div id="tep-container" class="tep-container"></div>
+      </aside>
+    </main>
+
+  </body>
+</html>

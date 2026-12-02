@@ -1,0 +1,171 @@
+{
+  "section_code": "Ш1-5.2",
+  "section_name": "Секция 3 (Ш1-5.2)",
+  "source_files": [
+    "ГП9-27.06_Помещения_ТЭП_(экспорт).xlsx"
+  ],
+  "raw_rows_count": 181,
+  "floors_present": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "5Э"
+  ],
+  "stages": {
+    "first": {
+      "floors": [
+        "1"
+      ],
+      "floors_count": 1,
+      "heights_mm": [
+        3920
+      ],
+      "apartments_count": 0,
+      "living_area": 0.0,
+      "apartment_area": 0.0,
+      "total_area_coeff": 0.0,
+      "sellable_area": 0.0,
+      "commercial_area": 163.71,
+      "mop_area": 108.86,
+      "storage_area": 0.0,
+      "tech_area": 0.0,
+      "non_residential_area": 272.57,
+      "apartment_mix": {}
+    },
+    "typical": {
+      "floors": [
+        "2",
+        "3",
+        "4"
+      ],
+      "floors_count": 3,
+      "heights_mm": [
+        2870
+      ],
+      "per_floor": {
+        "apartments_count": 4,
+        "living_area": 128.61,
+        "apartment_area": 220.77,
+        "total_area_coeff": 227.35,
+        "sellable_area": 233.91,
+        "commercial_area": 0.0,
+        "mop_area": 39.59,
+        "storage_area": 0.0,
+        "tech_area": 0.0,
+        "non_residential_area": 39.59,
+        "apartment_mix": {
+          "1C": {
+            "count": 2,
+            "sellable_area": 83.35,
+            "living_area": 48.73
+          },
+          "3K": {
+            "count": 2,
+            "sellable_area": 150.56,
+            "living_area": 79.88
+          }
+        }
+      },
+      "total": {
+        "apartments_count": 12,
+        "living_area": 385.83,
+        "apartment_area": 662.31,
+        "total_area_coeff": 682.05,
+        "sellable_area": 701.73,
+        "commercial_area": 0.0,
+        "mop_area": 118.77,
+        "storage_area": 0.0,
+        "tech_area": 0.0,
+        "non_residential_area": 118.77,
+        "apartment_mix": {
+          "1C": {
+            "count": 6,
+            "sellable_area": 250.05,
+            "living_area": 146.19
+          },
+          "3K": {
+            "count": 6,
+            "sellable_area": 451.68,
+            "living_area": 239.64
+          }
+        }
+      }
+    },
+    "top": {
+      "floors": [
+        "5"
+      ],
+      "floors_count": 1,
+      "heights_mm": [
+        3450
+      ],
+      "apartments_count": 4,
+      "living_area": 128.61,
+      "apartment_area": 220.77,
+      "total_area_coeff": 227.35,
+      "sellable_area": 233.91,
+      "commercial_area": 0.0,
+      "mop_area": 39.59,
+      "storage_area": 0.0,
+      "tech_area": 0.0,
+      "non_residential_area": 39.59,
+      "apartment_mix": {
+        "1C": {
+          "count": 2,
+          "sellable_area": 83.35,
+          "living_area": 48.73
+        },
+        "3K": {
+          "count": 2,
+          "sellable_area": 150.56,
+          "living_area": 79.88
+        }
+      }
+    }
+  },
+  "section": {
+    "floors": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "5Э"
+    ],
+    "floors_count": 7,
+    "heights_mm": [
+      2770,
+      2800,
+      2870,
+      2970,
+      3450,
+      3920
+    ],
+    "apartments_count": 16,
+    "living_area": 514.44,
+    "apartment_area": 883.08,
+    "total_area_coeff": 909.4,
+    "sellable_area": 935.64,
+    "commercial_area": 163.71,
+    "mop_area": 390.73,
+    "storage_area": 148.57,
+    "tech_area": 22.3,
+    "non_residential_area": 725.31,
+    "apartment_mix": {
+      "1C": {
+        "count": 8,
+        "sellable_area": 333.4,
+        "living_area": 194.92
+      },
+      "3K": {
+        "count": 8,
+        "sellable_area": 602.24,
+        "living_area": 319.52
+      }
+    }
+  }
+}
