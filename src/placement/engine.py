@@ -583,6 +583,8 @@ class PlacementEngine:
             or getattr(placement_config, "enforce_facade_limits", False)
             or getattr(placement_config, "enforce_skyline", False)
         )
+        if getattr(placement_config, "urban_courtyard", False):
+            return buildings
         if not dom_rf_preset and not has_flags:
             return buildings
 

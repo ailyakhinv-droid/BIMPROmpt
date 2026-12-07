@@ -347,39 +347,60 @@ class TestStreetFrontVariants(unittest.TestCase):
 
     def test_h_max_100_derives_floors_and_differentiates_variants(self):
         from dashboard_prototype.generator_service import get_library, run_pipeline
+        from src.placement.urban_courtyard_layout import subdivide_compact_blocks
+
+        # Verify > 1 ha subdivision produces compact 0.45–0.85 ha sub-blocks
+        big_block = Polygon([(0, 0), (208, 0), (208, 148), (0, 148)])  # ~3.08 ha
+        sub_blocks = subdivide_compact_blocks(big_block, corridor_width=16.0)
+        self.assertGreaterEqual(len(sub_blocks), 2)
+        for sb in sub_blocks:
+            self.assertLessEqual(sb.area, 22000.0)
+            self.assertGreaterEqual(sb.area, 3500.0)
 
         lib = get_library()
-        res = run_pipeline({
-            "site_mode": "concept",
-            "concept_width": 220,
-            "concept_depth": 160,
-            "override_lat": 55.75,
-            "override_lon": 37.61,
-            "max_building_height_m": 100.0,
-            "insolation": {"include_surroundings": False},
-        })
+        with patch("src.geo.osm_surroundings.get_surrounding_buildings", return_value={"type": "FeatureCollection", "features": []}):
+            res = run_pipeline({
+                "site_mode": "concept",
+                "concept_width": 220,
+                "concept_depth": 160,
+                "override_lat": 55.75,
+                "override_lon": 37.61,
+                "max_building_height_m": 100.0,
+                "insolation": {"include_surroundings": False},
+            })
         self.assertNotIn("error", res)
         variants = res.get("variants", [])
         self.assertEqual(len(variants), 3)
 
         v1, v2, v3 = variants[0], variants[1], variants[2]
-        v1_max_f = max(s["floors"] for s in v1.get("sections", []))
-        v2_max_f = max(s["floors"] for s in v2.get("sections", []))
-        self.assertGreater(v1_max_f, 14)
-        self.assertGreater(v2_max_f, 14)
+        self.assertEqual(v1.get("variant_name"), "Квартальный среднеэтажный")
+        self.assertEqual(v2.get("variant_name"), "Квартальный с акцентами")
+        self.assertEqual(v3.get("variant_name"), "Квартальный высотный")
 
-        v3_sec_ids = {s["type_id"] for s in v3.get("sections", [])}
-        self.assertNotIn("tower_b1", v3_sec_ids)
-        self.assertNotIn("mid_m2_24", v3_sec_ids)
-        self.assertNotIn("mid_m5_15", v3_sec_ids)
-        self.assertTrue(
-            bool(v3_sec_ids & {"end_sh1_9", "end_sh2_8", "corner_c", "corner_yu1"}),
-            f"Expected Ш/corner sections in Variant 3, got {v3_sec_ids}",
-        )
+        v1_floors = [s["floors"] for s in v1.get("sections", [])]
+        v2_floors = [s["floors"] for s in v2.get("sections", [])]
+        v3_floors = [s["floors"] for s in v3.get("sections", [])]
 
+        self.assertLessEqual(max(v1_floors), 12)
+        self.assertGreater(max(v2_floors), max(v1_floors))
+        self.assertGreater(max(v3_floors), max(v2_floors))
+
+        # Variable heights & continuous U/L CORNER sections, no standalone Ш1
         for var in variants:
             secs = var.get("sections", [])
             self.assertGreater(len(secs), 0)
+            sec_floors = [s["floors"] for s in secs]
+            self.assertGreater(max(sec_floors), min(sec_floors), f"Expected variable heights in {var.get('variant_id')}")
+
+            has_corner = any(lib.get_by_id(s["type_id"]).category == "CORNER" for s in secs)
+            self.assertTrue(has_corner, f"Expected CORNER sections in {var.get('variant_id')}")
+
+            for b_dict in var.get("buildings", []):
+                b_secs = b_dict.get("sections", [])
+                if len(b_secs) == 1:
+                    sid = b_secs[0]["section_id"]
+                    self.assertIn(sid, {"tower_b1", "mid_m2_24"}, f"Forbidden standalone 1-section building {sid}")
+
             for s_dict in secs:
                 st = lib.get_by_id(s_dict["type_id"])
                 self.assertIsNotNone(st)

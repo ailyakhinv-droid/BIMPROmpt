@@ -313,6 +313,14 @@ def _fallback_place_in_empty_block(
                 return
 
 
+def _is_standalone_allowed_section(sec: SectionType) -> bool:
+    """Проверить, разрешена ли секция как отдельностоящий 1-секционный корпус (только Б1 и М2)."""
+    sid = (getattr(sec, "id", "") or "").lower()
+    sname = (getattr(sec, "name", "") or "").lower()
+    cat = (getattr(sec, "category", "") or "").upper()
+    return "б1" in sname or "b1" in sid or cat == "TOWER" or "м2" in sname or "m2" in sid
+
+
 def generate_street_front_layout(
     engine: Any,
     buildable: Polygon | MultiPolygon,
@@ -324,6 +332,19 @@ def generate_street_front_layout(
     existing_buildings: list[Building] | None = None,
 ) -> list[Building]:
     """Сгенерировать застройку вдоль рёбер/дорог квартала с дозаполнением ядра."""
+    if getattr(placement_config, "urban_courtyard", False):
+        from src.placement.urban_courtyard_layout import generate_urban_courtyard_layout
+        return generate_urban_courtyard_layout(
+            engine=engine,
+            buildable=buildable,
+            middle=middle,
+            end=end,
+            floors=floors,
+            placement_config=placement_config,
+            corner=corner,
+            existing_buildings=existing_buildings,
+        )
+
     if buildable is None or buildable.is_empty:
         return []
 
@@ -450,15 +471,9 @@ def generate_street_front_layout(
             )
 
         # Запрет отдельностоящих 1-секционных корпусов, кроме Б1 (TOWER) и М2
-        def _is_standalone_allowed(sec: SectionType) -> bool:
-            sid = (getattr(sec, "id", "") or "").lower()
-            sname = (getattr(sec, "name", "") or "").lower()
-            cat = (getattr(sec, "category", "") or "").upper()
-            return "б1" in sname or "b1" in sid or cat == "TOWER" or "м2" in sname or "m2" in sid
-
         buildings[poly_start_idx:] = [
             b for b in buildings[poly_start_idx:]
-            if len(b.sections) != 1 or _is_standalone_allowed(b.sections[0].section_type)
+            if len(b.sections) != 1 or _is_standalone_allowed_section(b.sections[0].section_type)
         ]
 
     return buildings

@@ -1303,6 +1303,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     if dom_rf_preset in ("none", "", "null", False, "default"):
         dom_rf_preset = None
 
+    max_f_from_h = target_floors
     if max_building_height_m and max_building_height_m > 0:
         max_f_from_h = int(max_building_height_m // floor_height)
         target_floors = min(target_floors, max_f_from_h)
@@ -1310,20 +1311,23 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         from src.standards.dom_rf import get_dom_rf_model
         dom_cfg = get_dom_rf_model(dom_rf_preset)
         target_floors = min(target_floors, dom_cfg.accent_floors_max)
+        max_f_from_h = min(max_f_from_h, dom_cfg.accent_floors_max)
 
     enforce_street_wall = bool(params.get("enforce_street_wall", False))
     enforce_facade_limits = bool(params.get("enforce_facade_limits", False))
     enforce_skyline = bool(params.get("enforce_skyline", False))
 
+    v1_max_bcr = min(max_bcr, 0.35) if max_bcr is not None else 0.35
+    v1_floors = min(8, max_f_from_h)
     placement_cfg = PlacementConfig(
-        target_floors=target_floors,
-        max_sections_per_building=max_sections,
+        target_floors=v1_floors,
+        max_sections_per_building=max(max_sections, 8),
         typology=typology,
         courtyard_orientation=courtyard_orientation,
         variable_insolation=variable_insolation,
         cascade_floors=cascade_floors,
         asymmetric_wings=asymmetric_wings,
-        min_wing_floors=min_wing_floors,
+        min_wing_floors=min(v1_floors, min_wing_floors),
         floor_height=floor_height,
         max_building_height_m=max_building_height_m if max_building_height_m > 0 else None,
         allow_towers_in_mixed=allow_towers_in_mixed,
@@ -1331,7 +1335,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         urban_block_size=urban_block_size,
         internal_road_width=internal_road_width,
         perimeter_layout_style=perimeter_layout_style,
-        max_bcr=max_bcr,
+        max_bcr=v1_max_bcr,
         max_far=max_far,
         fire_gap_end_to_end=fire_gap_end_to_end,
         fire_gap_parallel=fire_gap_parallel,
@@ -1341,6 +1345,10 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         enforce_facade_limits=enforce_facade_limits,
         enforce_skyline=enforce_skyline,
         car_free_courtyard=car_free_courtyard,
+        urban_courtyard=True,
+        courtyard_base_floors_min=min(5, max_f_from_h),
+        courtyard_base_floors_max=v1_floors,
+        courtyard_dominant_floors=min(12, max_f_from_h),
     )
 
     # 5. Режимы генерации
@@ -1592,6 +1600,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
                 c_sh2 = [c for c in valid_cands if "sh2" in c.id]
                 return (c_sh2 * 2)[:2] if c_sh2 else (valid_cands * 2)[:2]
             best_single = min(valid_cands, key=lambda c: abs(c.width - w_orig))
+            if abs(best_single.width - w_orig) > 2.5:
+                return None
             return [best_single]
 
         def _exclude_section_from_building(b_obj: Building, s_idx: int) -> list[Building]:
@@ -1646,9 +1656,11 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
                                     continue
                                 vx, vy = os_sec.x - s.x, os_sec.y - s.y
                                 dist_sq = vx * vx + vy * vy
-                                if dist_sq > 95.0 * 95.0 or dist_sq < 1.0:
+                                if dist_sq > 65.0 * 65.0 or dist_sq < 1.0:
                                     continue
-                                if (vx * fnx + vy * fny) <= 8.0:
+                                along = vx * fnx + vy * fny
+                                cross = abs(vx * (-fny) + vy * fnx)
+                                if along <= 8.0 or cross > 28.0:
                                     continue
                                 o_min_f = getattr(os_sec.section_type, "min_floors", 1) or 1
                                 if os_sec.floors > o_min_f:
@@ -1701,7 +1713,11 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
                                 curr_b = cand_b
                                 replaced_ok = True
                                 modified_struct = True
-                        if not replaced_ok:
+                        has_corner = any(
+                            getattr(s.section_type, "category", "").upper() == "CORNER"
+                            for s in curr_b.sections
+                        )
+                        if not replaced_ok and not has_corner:
                             split_bs = _exclude_section_from_building(curr_b, s_i)
                             modified_struct = True
                             if len(split_bs) == 1:
@@ -1774,8 +1790,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
                     is_shading = bool(shaded_coords) and (
                         (b_id, s_i) not in shaded_sec_keys
                         and any(
-                            ((s.y < (sc_y - 2.0) and abs(s.x - sc_x) < 80.0)
-                             or (math.hypot(s.x - sc_x, s.y - sc_y) < 90.0 and s.y <= sc_y + 15.0))
+                            (s.y < (sc_y - 3.0) and abs(s.x - sc_x) < 55.0 and math.hypot(s.x - sc_x, s.y - sc_y) < 85.0)
                             for sc_x, sc_y in shaded_coords
                         )
                     )
@@ -1916,13 +1931,13 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     )
     checks = check_normatives(tep, config)
 
-    # Вариант 1 (Целевой / Сбалансированный / Top-1 по закону)
-    v1_name = "Максимум по закону (Top-1)" if gen_mode == "maximize" else "Сбалансированный"
-    v1_tag = "Победитель" if gen_mode == "maximize" else "Целевой"
+    # Вариант 1 (Квартальный среднеэтажный / Top-1 по закону)
+    v1_name = "Максимум по закону (Top-1)" if gen_mode == "maximize" else "Квартальный среднеэтажный"
+    v1_tag = "Победитель" if gen_mode == "maximize" else "Среднеэтажный"
     var1 = _package_single_variant(
         site, buildings, tep, balance, checks, selected_norm,
         parcel_region_name, parcel_district_name, parcel_address,
-        opt_note, typology, target_floors,
+        opt_note, typology, v1_floors,
         variant_id="var_1", variant_name=v1_name, variant_tag=v1_tag,
         allow_parking_in_zouit=allow_parking_in_zouit,
         insolation_report=v1_insol,
@@ -1932,25 +1947,18 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         car_free_courtyard=car_free_courtyard,
     )
 
-    # Вариант 2 (Максимальный выход)
-    # Даже при максимальной застройке предельная этажность и высотность строго учитываются
-    max_f_cap = 50
-    if max_building_height_m and max_building_height_m > 0:
-        max_f_cap = min(max_f_cap, int(max_building_height_m // floor_height))
-    if dom_rf_preset:
-        from src.standards.dom_rf import get_dom_rf_model
-        dom_cfg = get_dom_rf_model(dom_rf_preset)
-        max_f_cap = min(max_f_cap, dom_cfg.accent_floors_max)
-    v2_floors = min(max_f_cap, target_floors)
+    # Вариант 2 (Квартальный с акцентами)
+    v2_floors = min(9, max_f_from_h)
+    v2_dom_floors = min(17, max_f_from_h)
     v2_cfg = PlacementConfig(
         target_floors=v2_floors,
         max_sections_per_building=max(max_sections, 10),
         typology="STREET_FRONT",
         courtyard_orientation=courtyard_orientation,
         variable_insolation=True,
-        cascade_floors=False,
+        cascade_floors=True,
         asymmetric_wings=asymmetric_wings,
-        min_wing_floors=min(v2_floors, max(min_wing_floors, v2_floors - 2)),
+        min_wing_floors=min(v2_floors, 6),
         floor_height=floor_height,
         max_building_height_m=max_building_height_m if max_building_height_m > 0 else None,
         allow_towers_in_mixed=True,
@@ -1968,6 +1976,10 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         enforce_facade_limits=enforce_facade_limits,
         enforce_skyline=enforce_skyline,
         car_free_courtyard=car_free_courtyard,
+        urban_courtyard=True,
+        courtyard_base_floors_min=min(6, max_f_from_h),
+        courtyard_base_floors_max=v2_floors,
+        courtyard_dominant_floors=v2_dom_floors,
     )
     v2_insol = v1_insol
     try:
@@ -1989,8 +2001,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         var2 = _package_single_variant(
             site, v2_buildings, v2_tep, v2_balance, v2_checks, selected_norm,
             parcel_region_name, parcel_district_name, parcel_address,
-            "Максимальный выход GFA при соблюдении max_bcr, H_max и инсоляции", "STREET_FRONT", v2_floors,
-            variant_id="var_2", variant_name="Максимальный выход", variant_tag="Инвестиционный",
+            "Квартальная застройка 6–9 эт. с угловыми акцентами до 17 эт.", "STREET_FRONT", v2_dom_floors,
+            variant_id="var_2", variant_name="Квартальный с акцентами", variant_tag="С акцентами",
             allow_parking_in_zouit=allow_parking_in_zouit,
             insolation_report=v2_insol,
             surrounding_height_overrides=surr_height_overrides,
@@ -2005,52 +2017,29 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         v2_buildings, v2_tep, v2_balance = buildings, tep, balance
         var2 = dict(var1)
         var2["variant_id"] = "var_2"
-        var2["variant_name"] = "Максимальный выход"
-        var2["variant_tag"] = "Инвестиционный"
+        var2["variant_name"] = "Квартальный с акцентами"
+        var2["variant_tag"] = "С акцентами"
 
-    # Вариант 3 (Умеренный) — пониженная этажность (0.82 * H_max) и max_bcr <= 0.30
-    min_compat_h = min(
-        (section_min_height_m(s) for s in library.get_all()),
-        default=18.0,
-    )
-    min_v3_h = max(18.0, min_compat_h)
-    if max_building_height_m and max_building_height_m > 0:
-        v3_h_max = min(max_building_height_m, max(min_v3_h, 0.82 * max_building_height_m))
-        v3_floors = max(3, min(target_floors, int(v3_h_max // floor_height)))
-    else:
-        v3_h_max = None
-        v3_floors = max(3, min(target_floors, target_floors - 2)) if target_floors > 5 else target_floors
-    if dom_rf_preset:
-        from src.standards.dom_rf import get_dom_rf_model
-        dom_cfg = get_dom_rf_model(dom_rf_preset)
-        v3_floors = min(v3_floors, dom_cfg.base_floors_max)
-        v3_floors = max(v3_floors, dom_cfg.base_floors_min)
-
-    v3_preferred_sections = preferred_sections or [
-        "end_sh1_9",
-        "end_sh2_8",
-        "corner_c",
-        "corner_yu1",
-        "mid_m8_9",
-        "mid_m9_7",
-    ]
+    # Вариант 3 (Квартальный высотный)
+    v3_floors = min(9, max_f_from_h)
+    v3_dom_floors = max_f_from_h
     v3_cfg = PlacementConfig(
         target_floors=v3_floors,
-        max_sections_per_building=max(2, max_sections - 2),
+        max_sections_per_building=max(max_sections, 10),
         typology="STREET_FRONT",
-        courtyard_orientation="SOUTH",
+        courtyard_orientation=courtyard_orientation,
         variable_insolation=True,
         cascade_floors=True,
-        asymmetric_wings=True,
-        min_wing_floors=min(v3_floors, max(dom_cfg.base_floors_min if dom_rf_preset else 3, v3_floors - 3)),
+        asymmetric_wings=asymmetric_wings,
+        min_wing_floors=min(v3_floors, 7),
         floor_height=floor_height,
-        max_building_height_m=v3_h_max,
-        allow_towers_in_mixed=False,
-        preferred_section_ids=v3_preferred_sections,
+        max_building_height_m=max_building_height_m if max_building_height_m > 0 else None,
+        allow_towers_in_mixed=True,
+        preferred_section_ids=preferred_sections,
         urban_block_size=urban_block_size,
         internal_road_width=internal_road_width,
         perimeter_layout_style=perimeter_layout_style,
-        max_bcr=min(max_bcr or 0.40, 0.30),
+        max_bcr=max_bcr,
         max_far=max_far,
         fire_gap_end_to_end=fire_gap_end_to_end,
         fire_gap_parallel=fire_gap_parallel,
@@ -2060,6 +2049,10 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         enforce_facade_limits=enforce_facade_limits,
         enforce_skyline=enforce_skyline,
         car_free_courtyard=car_free_courtyard,
+        urban_courtyard=True,
+        courtyard_base_floors_min=min(7, max_f_from_h),
+        courtyard_base_floors_max=v3_floors,
+        courtyard_dominant_floors=v3_dom_floors,
     )
     v3_insol = v1_insol
     try:
@@ -2081,8 +2074,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         var3 = _package_single_variant(
             site, v3_buildings, v3_tep, v3_balance, v3_checks, selected_norm,
             parcel_region_name, parcel_district_name, parcel_address,
-            "Умеренная застройка: пониженная высотность, увеличенные дворы, высокая доля озеленения", "STREET_FRONT", v3_floors,
-            variant_id="var_3", variant_name="Умеренный", variant_tag="Экологичный",
+            "Квартальная застройка 7–9 эт. с высотными доминантами до H_max", "STREET_FRONT", v3_dom_floors,
+            variant_id="var_3", variant_name="Квартальный высотный", variant_tag="Высотный",
             allow_parking_in_zouit=allow_parking_in_zouit,
             insolation_report=v3_insol,
             surrounding_height_overrides=surr_height_overrides,
@@ -2097,8 +2090,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         v3_buildings, v3_tep, v3_balance = buildings, tep, balance
         var3 = dict(var1)
         var3["variant_id"] = "var_3"
-        var3["variant_name"] = "Умеренный"
-        var3["variant_tag"] = "Экологичный"
+        var3["variant_name"] = "Квартальный высотный"
+        var3["variant_tag"] = "Высотный"
 
     # Сохраняем состояние для экспорта
     _LAST_STATE["site"] = site

@@ -91,7 +91,11 @@ def enforce_normative_limits(
     max_h_m = float(raw_h_m) if raw_h_m is not None and float(raw_h_m) > 0 else None
 
     ceiling_fl = max_floors_from_h
-    if placement_config.target_floors and placement_config.target_floors > 0:
+    if getattr(placement_config, "urban_courtyard", False):
+        dom_cap = getattr(placement_config, "courtyard_dominant_floors", None)
+        if dom_cap and dom_cap > 0:
+            ceiling_fl = min(ceiling_fl, dom_cap) if ceiling_fl is not None else dom_cap
+    elif placement_config.target_floors and placement_config.target_floors > 0:
         ceiling_fl = min(ceiling_fl, placement_config.target_floors) if ceiling_fl is not None else placement_config.target_floors
 
     if ceiling_fl is not None or max_h_m is not None:
@@ -192,7 +196,7 @@ def enforce_normative_limits(
                 for b in buildings
             )
 
-            if has_towers:
+            if has_towers or getattr(placement_config, "urban_courtyard", False):
                 kept_towers: list[Building] = []
                 acc_gfa = 0.0
                 for b in buildings:
