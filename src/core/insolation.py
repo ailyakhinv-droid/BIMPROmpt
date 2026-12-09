@@ -449,6 +449,25 @@ class InsolationCalculator:
                         except Exception:
                             pass
 
+    @staticmethod
+    def _iter_building_obstacles(buildings: list[Building]) -> list[tuple[Any, float]]:
+        """Разбить корпуса на секции с их реальной высотой, чтобы низкие крылья не затеняли как башня."""
+        parts: list[tuple[Any, float]] = []
+        for b in buildings:
+            sections = getattr(b, "sections", None) or []
+            added_sec = False
+            for sec in sections:
+                sfp = getattr(sec, "footprint", None)
+                if sfp and not sfp.is_empty:
+                    h_s = float(getattr(sec, "height", 0.0) or b.height)
+                    parts.append((sfp, h_s))
+                    added_sec = True
+            if not added_sec:
+                fp = getattr(b, "footprint", None) or b.polygon
+                if fp and not fp.is_empty:
+                    parts.append((fp, b.height))
+        return parts
+
     def calculate_masterplan_insolation(
         self,
         buildings: list[Building],
@@ -492,11 +511,8 @@ class InsolationCalculator:
             return res_edges
 
         obstacles: list[tuple[Any, float, tuple[float, float, float, float], list[Any]]] = []
-        for b_idx, b in enumerate(buildings):
-            h_b = b.height
-            fp = getattr(b, "footprint", None) or b.polygon
-            if fp and not fp.is_empty:
-                obstacles.append((fp, h_b, fp.bounds, _extract_edges(fp)))
+        for fp, h_b in self._iter_building_obstacles(buildings):
+            obstacles.append((fp, h_b, fp.bounds, _extract_edges(fp)))
 
         if include_surroundings and self.surrounding_polys:
             for p, h in self.surrounding_polys:
@@ -520,12 +536,12 @@ class InsolationCalculator:
             b_boundary = b_fp.boundary if (b_fp and not b_fp.is_empty) else None
 
             for s_idx, sec in enumerate(b.sections):
-                s_fp = sec.footprint
-                if not s_fp or s_fp.is_empty:
+                orig_s_fp = sec.footprint
+                if not orig_s_fp or orig_s_fp.is_empty:
                     continue
                 # Нормализуем ориентацию полигона секции против часовой стрелки (CCW)
                 # Это гарантирует, что внешняя нормаль (dy, -dx) смотрит строго наружу здания
-                s_fp = orient(s_fp, sign=1.0)
+                s_fp = orient(orig_s_fp, sign=1.0)
 
                 fl_count = sec.floors
                 fh = sec.effective_floor_height
@@ -627,7 +643,7 @@ class InsolationCalculator:
 
                                 # Трассировка луча к солнцу (Ray Casting против препятствий)
                                 is_shaded = self._is_ray_blocked(
-                                    gx, gy, gz, sx, sy, sz, obstacles, current_footprint=s_fp
+                                    gx, gy, gz, sx, sy, sz, obstacles, current_footprint=orig_s_fp
                                 )
                                 sun_timeline.append(not is_shaded)
 
@@ -787,11 +803,7 @@ class InsolationCalculator:
         sun_path = get_sun_path(self.lat, self.day_of_year, start_hour=7.0, end_hour=19.0, step_minutes=30)
         dt_hour = 0.5
 
-        new_obstacles: list[tuple[Polygon, float]] = []
-        for b in new_buildings:
-            fp = getattr(b, "footprint", None) or getattr(b, "polygon", None)
-            if fp and not fp.is_empty:
-                new_obstacles.append((fp, b.height))
+        new_obstacles: list[tuple[Polygon, float]] = self._iter_building_obstacles(new_buildings)
 
         if not self.surrounding_raw_items or not new_obstacles:
             self._surrounding_facets = []
