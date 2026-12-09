@@ -1717,7 +1717,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
                             getattr(s.section_type, "category", "").upper() == "CORNER"
                             for s in curr_b.sections
                         )
-                        if not replaced_ok and not has_corner:
+                        is_urban_ct = bool(getattr(placement_cfg, "urban_courtyard", False))
+                        if not replaced_ok and not has_corner and not is_urban_ct:
                             split_bs = _exclude_section_from_building(curr_b, s_i)
                             modified_struct = True
                             if len(split_bs) == 1:

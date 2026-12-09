@@ -164,7 +164,9 @@ def _try_upgrade_dominant_section(
 ) -> PlacedSection | None:
     """Заменить угловую/северную секцию на акцентную без наложений и выхода за границы блока."""
     orig = sections[dom_idx]
+    orig_fp = orig.footprint
     others = [s for idx, s in enumerate(sections) if idx != dom_idx]
+    orig_neighbors = [o for o in others if orig_fp.distance(o.footprint) <= 0.15]
     fl = engine._clamp_floors(dom_type, dom_floors)
 
     out_dx = orig.x - mean_x
@@ -214,9 +216,9 @@ def _try_upgrade_dominant_section(
                 continue
             if not sub_poly.buffer(2.5).contains(cand_fp):
                 continue
-            if any(cand_fp.buffer(-0.35).intersects(o.footprint) for o in others):
+            if any(cand_fp.buffer(-0.05).intersects(o.footprint) for o in others):
                 continue
-            if others and min(cand_fp.distance(o.footprint) for o in others) > 0.25:
+            if orig_neighbors and any(cand_fp.distance(nb.footprint) > 0.15 for nb in orig_neighbors):
                 continue
             return cand
 
