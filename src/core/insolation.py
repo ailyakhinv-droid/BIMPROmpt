@@ -528,13 +528,6 @@ class InsolationCalculator:
             b_id = f"b{b_idx + 1}"
             b_points: list[FacadePointResult] = []
 
-            b_fp = getattr(b, "footprint", None) or getattr(b, "polygon", None)
-            if b_fp is None or b_fp.is_empty:
-                b_fp = unary_union([s.footprint for s in b.sections if s.footprint and not s.footprint.is_empty])
-            if b_fp is not None and not b_fp.is_empty:
-                b_fp = orient(b_fp, sign=1.0)
-            b_boundary = b_fp.boundary if (b_fp and not b_fp.is_empty) else None
-
             for s_idx, sec in enumerate(b.sections):
                 orig_s_fp = sec.footprint
                 if not orig_s_fp or orig_s_fp.is_empty:
@@ -542,6 +535,14 @@ class InsolationCalculator:
                 # Нормализуем ориентацию полигона секции против часовой стрелки (CCW)
                 # Это гарантирует, что внешняя нормаль (dy, -dx) смотрит строго наружу здания
                 s_fp = orient(orig_s_fp, sign=1.0)
+                adj_sections = [
+                    (o_sec.footprint, float(getattr(o_sec, "height", 0.0) or b.height))
+                    for o_idx, o_sec in enumerate(b.sections)
+                    if o_idx != s_idx
+                    and getattr(o_sec, "footprint", None)
+                    and not o_sec.footprint.is_empty
+                    and o_sec.footprint.distance(s_fp) <= 0.30
+                ]
 
                 fl_count = sec.floors
                 fh = sec.effective_floor_height
@@ -564,20 +565,6 @@ class InsolationCalculator:
                     ny = -dx / seg_len
                     ux = dx / seg_len
                     uy = dy / seg_len
-
-                    # Проверка наружности сегмента стены
-                    mx = (p1[0] + p2[0]) * 0.5
-                    my = (p1[1] + p2[1]) * 0.5
-                    mid_pt = Point(mx, my)
-
-                    # 1. Отсекаем внутренние стыковочные стены между секциями внутри корпуса
-                    if b_boundary is not None and b_boundary.distance(mid_pt) > 0.15:
-                        continue
-
-                    # 2. Проверяем, что нормаль направлена строго наружу здания (а не внутрь смежной секции)
-                    test_out = Point(mx + nx * 0.20, my + ny * 0.20)
-                    if b_fp is not None and b_fp.contains(test_out):
-                        continue
 
                     # Проверка на глухой торец секции (без жилых окон):
                     # У рядовых секций (MIDDLE) торцы шириной = depth глухие стыковочные.
@@ -611,6 +598,13 @@ class InsolationCalculator:
                         gx = p1[0] + dx * t_mid + nx * 0.18
                         gy = p1[1] + dy * t_mid + ny * 0.18
 
+                        # Высота примыкания смежной секции в этой точке (ниже неё — глухой межсекционный стык)
+                        pt_g = Point(gx, gy)
+                        blocked_z = 0.0
+                        for o_fp, o_h in adj_sections:
+                            if o_fp.distance(pt_g) <= 0.25 and o_h > blocked_z:
+                                blocked_z = o_h
+
                         # 2D полигон ячейки фасада (выдвинут на 8-28 см наружу от стены)
                         poly_facet = Polygon([
                             (w_ax + nx * d_in, w_ay + ny * d_in),
@@ -628,7 +622,8 @@ class InsolationCalculator:
                             # 3 см отступ по вертикали исключает наложение ребер между этажами
                             base_z = round(fl_base + 0.03, 2)
                             top_z = round(fl_base + fl_h - 0.03, 2)
-                            gz = (base_z + top_z) * 0.5
+                            if blocked_z > 0.0 and base_z < blocked_z - 0.05:
+                                continue
                             gz = (base_z + top_z) * 0.5
 
                             # Проверяем видимость солнца для каждого момента дня
