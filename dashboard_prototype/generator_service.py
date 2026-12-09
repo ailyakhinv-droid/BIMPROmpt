@@ -1321,7 +1321,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     v1_floors = min(8, max_f_from_h)
     placement_cfg = PlacementConfig(
         target_floors=v1_floors,
-        max_sections_per_building=max(max_sections, 8),
+        max_sections_per_building=max_sections,
         typology=typology,
         courtyard_orientation=courtyard_orientation,
         variable_insolation=variable_insolation,
@@ -1348,7 +1348,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         urban_courtyard=True,
         courtyard_base_floors_min=min(5, max_f_from_h),
         courtyard_base_floors_max=v1_floors,
-        courtyard_dominant_floors=min(12, max_f_from_h),
+        courtyard_dominant_floors=min(9, max_f_from_h),
     )
 
     # 5. Режимы генерации
@@ -1953,7 +1953,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     v2_dom_floors = min(17, max_f_from_h)
     v2_cfg = PlacementConfig(
         target_floors=v2_floors,
-        max_sections_per_building=max(max_sections, 10),
+        max_sections_per_building=max_sections,
         typology="STREET_FRONT",
         courtyard_orientation=courtyard_orientation,
         variable_insolation=True,
@@ -2026,7 +2026,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     v3_dom_floors = max_f_from_h
     v3_cfg = PlacementConfig(
         target_floors=v3_floors,
-        max_sections_per_building=max(max_sections, 10),
+        max_sections_per_building=max_sections,
         typology="STREET_FRONT",
         courtyard_orientation=courtyard_orientation,
         variable_insolation=True,
