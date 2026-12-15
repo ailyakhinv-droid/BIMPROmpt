@@ -82,6 +82,7 @@ class PlacementConfig:
     enforce_skyline: bool = False
     car_free_courtyard: bool = True
     urban_courtyard: bool = False
+    courtyard_style: str = "U_DEFAULT"
     courtyard_base_floors_min: int | None = None
     courtyard_base_floors_max: int | None = None
     courtyard_dominant_floors: int | None = None

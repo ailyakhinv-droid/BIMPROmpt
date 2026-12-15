@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from shapely.geometry import LineString, MultiPolygon, Polygon
+from shapely.ops import unary_union
 
 from src.core.buildable_area import get_obb_dimensions
 from src.models.building import Building, PlacedSection
@@ -29,11 +30,11 @@ from src.placement.u_shape_layout import (
 def subdivide_compact_blocks(
     poly: Polygon,
     corridor_width: float = 16.0,
-    max_block_area: float = 22000.0,
+    max_block_area: float = 18000.0,
     min_part_area: float = 4000.0,
     depth: int = 0,
 ) -> list[Polygon]:
-    """Рекурсивно нарезать только слишком крупные участки (> 2.2 га) пешеходными бульварами на цельные дворы 1.0–2.0 га."""
+    """Рекурсивно нарезать крупные участки (> 1.8 га) пешеходными бульварами на цельные дворы 0.6–1.8 га."""
     if poly is None or poly.is_empty or poly.area < 500.0:
         return []
     if poly.area <= max_block_area or depth >= 5:
@@ -230,6 +231,8 @@ def _apply_stepped_courtyard_heights(
     sub_poly: Polygon,
     engine: Any,
     placement_config: PlacementConfig,
+    alt_corner: bool = False,
+    allow_dominant_upgrade: bool = True,
 ) -> Building:
     """Назначить переменную этажность периметра и встроенную северную/угловую доминанту."""
     sections = list(building.sections)
@@ -241,7 +244,11 @@ def _apply_stepped_courtyard_heights(
 
     base_low = getattr(placement_config, "courtyard_base_floors_min", None) or max(5, tgt - 2)
     base_mid = getattr(placement_config, "courtyard_base_floors_max", None) or min(9, max(base_low + 1, tgt))
-    dom_floors = getattr(placement_config, "courtyard_dominant_floors", None) or max_f_h or tgt
+    dom_floors = (
+        (getattr(placement_config, "courtyard_dominant_floors", None) or max_f_h or tgt)
+        if allow_dominant_upgrade
+        else base_mid
+    )
     if max_f_h is not None:
         base_low = min(base_low, max_f_h)
         base_mid = min(base_mid, max_f_h)
@@ -253,10 +260,11 @@ def _apply_stepped_courtyard_heights(
     mean_x = sum(s.x for s in sections) / len(sections)
     mean_y = sum(ys) / len(sections)
 
-    # Выбираем 1-ю доминанту: северная угловая (или самая северная) секция
+    # Выбираем 1-ю доминанту: северная угловая (или альтернативный угол при alt_corner=True)
     corner_indices = [i for i, s in enumerate(sections) if s.section_type.category == "CORNER"]
     dom_candidates = corner_indices if corner_indices else list(range(len(sections)))
-    dom_idx = max(dom_candidates, key=lambda i: (sections[i].y, -abs(sections[i].x - mean_x)))
+    sorted_cands = sorted(dom_candidates, key=lambda i: (sections[i].y, -abs(sections[i].x - mean_x)), reverse=True)
+    dom_idx = sorted_cands[1] if (alt_corner and len(sorted_cands) >= 2) else sorted_cands[0]
 
     # Вторая ступень акцента (другой северный угол или северная секция)
     second_idx: int | None = None
@@ -379,6 +387,45 @@ def _try_south_closing_bar(
                     return
 
 
+def _try_place_courtyard_tower(
+    sub_poly: Polygon,
+    obb_angle: float,
+    engine: Any,
+    buildings: list[Building],
+    prior_buildings: list[Building],
+    placement_config: PlacementConfig,
+    dom_floors: int,
+) -> Building | None:
+    """Попробовать посадить отдельно стоящую высотную башню в свободном кармане субблока."""
+    dom_type = _pick_dominant_section_type(engine, dom_floors)
+    if dom_type is None:
+        return None
+    dom_fl = engine._clamp_floors(dom_type, dom_floors)
+    margin = max(dom_type.width, dom_type.depth) / 2.0 + 1.0
+    safe_zone = sub_poly.buffer(-margin)
+    if safe_zone.is_empty:
+        return None
+
+    minx, miny, maxx, maxy = safe_zone.bounds
+    pts: list[tuple[float, float]] = []
+    for iy in range(4, -1, -1):
+        py = miny + (maxy - miny) * (iy / 4.0) if maxy > miny else miny
+        for ix in range(5):
+            px = minx + (maxx - minx) * (ix / 4.0) if maxx > minx else minx
+            if safe_zone.covers(LineString([(px, py), (px, py)])):
+                pts.append((px, py))
+
+    for px, py in pts:
+        for ang in (obb_angle % 180.0, (obb_angle + 90.0) % 180.0):
+            cand = Building(
+                sections=[PlacedSection(section_type=dom_type, x=px, y=py, angle=ang, floors=dom_fl)],
+                typology="TOWER",
+            )
+            if _accept_candidate(engine, cand, buildings, prior_buildings, placement_config):
+                return cand
+    return None
+
+
 def generate_urban_courtyard_layout(
     engine: Any,
     buildable: Polygon | MultiPolygon,
@@ -401,10 +448,11 @@ def generate_urban_courtyard_layout(
 
     user_gap = float(getattr(placement_config, "min_building_gap_m", 0.0) or 0.0)
     corridor_w = max(20.0, user_gap)
+    max_blk_area = 16000.0 if (placement_config.max_sections_per_building or 8) <= 6 else 18000.0
 
     sub_blocks: list[Polygon] = []
     for p in raw_polys:
-        sub_blocks.extend(subdivide_compact_blocks(p, corridor_width=corridor_w))
+        sub_blocks.extend(subdivide_compact_blocks(p, corridor_width=corridor_w, max_block_area=max_blk_area))
 
     if not sub_blocks:
         return []
@@ -432,8 +480,11 @@ def generate_urban_courtyard_layout(
         (2, 2), (2, 1), (1, 2), (1, 1), (1, 0), (0, 1),
     ]
 
+    style = getattr(placement_config, "courtyard_style", "U_DEFAULT")
+    dom_target = getattr(placement_config, "courtyard_dominant_floors", None) or getattr(engine, "_max_floors_from_h", None) or base_mid
+
     try:
-        for sub_poly in sub_blocks:
+        for sub_idx, sub_poly in enumerate(sub_blocks):
             if engine._is_limit_reached(buildings, placement_config):
                 break
 
@@ -453,69 +504,166 @@ def generate_urban_courtyard_layout(
                 if a_norm not in angle_cands:
                     angle_cands.append(a_norm)
 
-            placed_in_cell = False
+            alt_corner = (style == "L_ACCENT" and sub_idx % 2 == 1)
+            prefer_l_first = (
+                (style == "TOWER_FRONT" and (sub_idx % 2 == 0 and len(sub_blocks) > 1))
+                or (style == "L_ACCENT" and (sub_idx % 2 == 1 or len(sub_blocks) == 1))
+            )
+            allow_up = True
+            shape_order = ("L", "U") if prefer_l_first else ("U", "L")
+            active_l_shapes = l_shapes
 
-            # 1. П-образный корпус со двором
-            for nb, nwl, nwr in u_shapes:
+            placed_in_cell = False
+            placed_building: Building | None = None
+
+            for shape_kind in shape_order:
                 if placed_in_cell:
                     break
-                for ang in angle_cands:
-                    if placed_in_cell:
-                        break
-                    for cx, cy in centers:
-                        cand = create_u_building(
-                            engine=engine,
-                            cx=cx,
-                            cy=cy,
-                            angle=ang,
-                            middle=base_mid_sec,
-                            corner=base_cor_sec,
-                            end=base_end_sec,
-                            floors=base_mid,
-                            num_back=nb,
-                            num_wing_left=nwl,
-                            num_wing_right=nwr,
-                            cascade_floors=False,
-                            min_wing_floors=base_low,
-                        )
-                        if cand is None or len(cand.sections) < 2:
-                            continue
-                        cand = _apply_stepped_courtyard_heights(cand, sub_poly, engine, placement_config)
-                        if _accept_candidate(engine, cand, buildings, prior_buildings, placement_config):
-                            buildings.append(cand)
-                            placed_in_cell = True
-                            break
-
-            # 2. Г-образный корпус, если П-образный не поместился
-            if not placed_in_cell:
-                for nmx, nmy in l_shapes:
-                    if placed_in_cell:
-                        break
-                    for ang in angle_cands:
+                if shape_kind == "U":
+                    for nb, nwl, nwr in u_shapes:
                         if placed_in_cell:
                             break
-                        for cx, cy in centers:
-                            cand = create_l_building(
-                                engine=engine,
-                                cx=cx,
-                                cy=cy,
-                                angle=ang,
-                                middle=base_mid_sec,
-                                corner=base_cor_sec,
-                                end=base_end_sec,
-                                floors=base_mid,
-                                num_mid_x=nmx,
-                                num_mid_y=nmy,
-                                cascade_floors=False,
-                                min_wing_floors=base_low,
-                            )
-                            if cand is None or len(cand.sections) < 2:
-                                continue
-                            cand = _apply_stepped_courtyard_heights(cand, sub_poly, engine, placement_config)
-                            if _accept_candidate(engine, cand, buildings, prior_buildings, placement_config):
-                                buildings.append(cand)
-                                placed_in_cell = True
+                        for ang in angle_cands:
+                            if placed_in_cell:
                                 break
+                            for cx, cy in centers:
+                                cand = create_u_building(
+                                    engine=engine,
+                                    cx=cx,
+                                    cy=cy,
+                                    angle=ang,
+                                    middle=base_mid_sec,
+                                    corner=base_cor_sec,
+                                    end=base_end_sec,
+                                    floors=base_mid,
+                                    num_back=nb,
+                                    num_wing_left=nwl,
+                                    num_wing_right=nwr,
+                                    cascade_floors=False,
+                                    min_wing_floors=base_low,
+                                )
+                                if cand is None or len(cand.sections) < 2:
+                                    continue
+                                cand = _apply_stepped_courtyard_heights(
+                                    cand, sub_poly, engine, placement_config,
+                                    alt_corner=alt_corner, allow_dominant_upgrade=allow_up,
+                                )
+                                if _accept_candidate(engine, cand, buildings, prior_buildings, placement_config):
+                                    buildings.append(cand)
+                                    placed_building = cand
+                                    placed_in_cell = True
+                                    break
+                else:
+                    for nmx, nmy in active_l_shapes:
+                        if placed_in_cell:
+                            break
+                        for ang in angle_cands:
+                            if placed_in_cell:
+                                break
+                            for cx, cy in centers:
+                                cand = create_l_building(
+                                    engine=engine,
+                                    cx=cx,
+                                    cy=cy,
+                                    angle=ang,
+                                    middle=base_mid_sec,
+                                    corner=base_cor_sec,
+                                    end=base_end_sec,
+                                    floors=base_mid,
+                                    num_mid_x=nmx,
+                                    num_mid_y=nmy,
+                                    cascade_floors=False,
+                                    min_wing_floors=base_low,
+                                )
+                                if cand is None or len(cand.sections) < 2:
+                                    continue
+                                cand = _apply_stepped_courtyard_heights(
+                                    cand, sub_poly, engine, placement_config,
+                                    alt_corner=alt_corner, allow_dominant_upgrade=allow_up,
+                                )
+                                if _accept_candidate(engine, cand, buildings, prior_buildings, placement_config):
+                                    buildings.append(cand)
+                                    placed_building = cand
+                                    placed_in_cell = True
+                                    break
+
+            # Досадка 2-го корпуса в крупный субблок, если после 1-го дома осталась свободная зона >= 2200 м² (с учётом 18 м разрыва)
+            if placed_building is not None and not engine._is_limit_reached(buildings, placement_config):
+                gap_infill = max(18.0, float(getattr(placement_config, "fire_gap_parallel", 18.0) or 18.0))
+                occ_polys = [b.footprint.buffer(gap_infill) for b in buildings if b.footprint.intersects(sub_poly)]
+                if occ_polys:
+                    free_geom = sub_poly.difference(unary_union(occ_polys))
+                    free_parts = [
+                        g for g in (getattr(free_geom, "geoms", [free_geom]))
+                        if isinstance(g, Polygon) and not g.is_empty and g.area >= 2200.0
+                    ]
+                    if free_parts:
+                        free_part = max(free_parts, key=lambda g: g.area)
+                        _, _, fp_ang = get_obb_dimensions(free_part)
+                        fp_rep = free_part.representative_point()
+                        fp_cent = free_part.centroid
+                        fp_centers = [(fp_cent.x, fp_cent.y)]
+                        if math.hypot(fp_rep.x - fp_cent.x, fp_rep.y - fp_cent.y) > 2.5:
+                            fp_centers.append((fp_rep.x, fp_rep.y))
+                        infill_done = False
+                        for nmx, nmy in [(2, 2), (2, 1), (1, 2), (1, 1)]:
+                            if infill_done:
+                                break
+                            for ang in angle_cands:
+                                if infill_done:
+                                    break
+                                for cx, cy in fp_centers:
+                                    cand2 = create_l_building(
+                                        engine=engine, cx=cx, cy=cy, angle=ang,
+                                        middle=base_mid_sec, corner=base_cor_sec, end=base_end_sec,
+                                        floors=base_mid, num_mid_x=nmx, num_mid_y=nmy,
+                                        cascade_floors=False, min_wing_floors=base_low,
+                                    )
+                                    if cand2 is None or len(cand2.sections) < 2:
+                                        continue
+                                    cand2 = _apply_stepped_courtyard_heights(
+                                        cand2, free_part, engine, placement_config,
+                                        alt_corner=(not alt_corner), allow_dominant_upgrade=False,
+                                    )
+                                    if _accept_candidate(engine, cand2, buildings, prior_buildings, placement_config):
+                                        buildings.append(cand2)
+                                        infill_done = True
+                                        break
+                        if not infill_done:
+                            half_d2 = max(base_mid_sec.depth, base_end_sec.depth) / 2.0 + 1.0
+                            inner_fp = free_part.buffer(-half_d2)
+                            if not inner_fp.is_empty:
+                                for fb_ang in (fp_ang, (fp_ang + 90.0) % 360.0):
+                                    if infill_done:
+                                        break
+                                    if angle_to_horizontal(fb_ang) >= MIN_MERIDIAN_INSOLATION_ANGLE_DEG and not getattr(base_mid_sec, "is_meridian", False):
+                                        continue
+                                    rad2 = math.radians(fb_ang)
+                                    minx2, miny2, maxx2, maxy2 = free_part.bounds
+                                    span2 = math.hypot(maxx2 - minx2, maxy2 - miny2)
+                                    line2 = LineString([
+                                        (fp_rep.x - math.cos(rad2) * span2, fp_rep.y - math.sin(rad2) * span2),
+                                        (fp_rep.x + math.cos(rad2) * span2, fp_rep.y + math.sin(rad2) * span2),
+                                    ])
+                                    for seg2 in _extract_linestrings(line2.intersection(inner_fp)):
+                                        if seg2.length < base_end_sec.width * 2.0:
+                                            continue
+                                        for c2 in create_linears_on_line(
+                                            engine=engine, center_line=seg2, middle=base_mid_sec, end=base_end_sec,
+                                            floors=base_mid, angle=fb_ang, placement_config=placement_config, line_index=0,
+                                        ):
+                                            if len(c2.sections) < 2:
+                                                continue
+                                            c2 = _apply_stepped_courtyard_heights(
+                                                c2, free_part, engine, placement_config,
+                                                alt_corner=(not alt_corner), allow_dominant_upgrade=False,
+                                            )
+                                            if _accept_candidate(engine, c2, buildings, prior_buildings, placement_config):
+                                                buildings.append(c2)
+                                                infill_done = True
+                                                break
+                                        if infill_done:
+                                            break
 
             # 3. Резервная посадка для мелких/треугольных ячеек — только многосекционный линейный корпус (без мелких кубиков)
             if not placed_in_cell and sub_poly.area >= 500.0:
