@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +73,41 @@ def _to_wgs84(geom: shapely.Geometry, center_lat: float, center_lon: float) -> s
     if _is_wgs84_geometry(geom):
         return geom
     return transform_geometry_to_wgs84(geom, center_lat, center_lon)
+
+
+def _make_visual_section_footprint(footprint: shapely.Geometry, inset_m: float = 0.14) -> shapely.Geometry:
+    """Создать визуальный контур секции с условным деформационным швом только для 3D-экструзии."""
+    if _is_wgs84_geometry(footprint):
+        return footprint
+    try:
+        visual_fp = footprint.buffer(-inset_m, join_style=2)
+        if visual_fp.is_empty or not visual_fp.is_valid or visual_fp.area < footprint.area * 0.5:
+            return footprint
+        return visual_fp
+    except Exception:
+        return footprint
+
+
+def _make_bim_roof_marker(footprint: shapely.Geometry, inset_m: float = 0.14) -> shapely.Geometry | None:
+    """Построить геометрический маркер (ромб-рамку) на крыше секции с BIM-моделью."""
+    if _is_wgs84_geometry(footprint) or footprint.is_empty:
+        return None
+    try:
+        pt = footprint.representative_point()
+        cx, cy = pt.x, pt.y
+        outer_r = 2.6
+        inner_r = 1.4
+        outer = [(cx, cy + outer_r), (cx + outer_r, cy), (cx, cy - outer_r), (cx - outer_r, cy), (cx, cy + outer_r)]
+        inner = [(cx, cy + inner_r), (cx + inner_r, cy), (cx, cy - inner_r), (cx - inner_r, cy), (cx, cy + inner_r)]
+        marker = shapely.Polygon(outer, [inner])
+        safe_roof = footprint.buffer(-max(0.8, inset_m + 0.5), join_style=2)
+        if not safe_roof.is_empty and safe_roof.is_valid:
+            clipped = marker.intersection(safe_roof)
+            if not clipped.is_empty and clipped.area > 0.5:
+                return clipped
+        return marker
+    except Exception:
+        return None
 
 
 def _get_site_geo_center(site: Site, fallback_center: tuple[float, float] | None = None) -> tuple[float, float]:
@@ -164,6 +200,7 @@ def build_3d_geojson_data(
 
     # 4. Секции зданий (3D экструзия)
     building_features = []
+    bim_marker_features = []
     if buildings:
         for b_idx, b in enumerate(buildings):
             b_color = BUILDING_PALETTE[b_idx % len(BUILDING_PALETTE)]
@@ -172,7 +209,10 @@ def build_3d_geojson_data(
             b_max_h = b.height
 
             for s_idx, sec in enumerate(b.sections):
-                sec_wgs = _to_wgs84(sec.footprint, center_lat, center_lon)
+                # Условный визуальный деформационный шов (0.14 м inset) только для 3D-отображения;
+                # расчётные площадь пятна, ТЭП и инсоляция используют исходный sec.footprint
+                visual_fp = _make_visual_section_footprint(sec.footprint, inset_m=0.14)
+                sec_wgs = _to_wgs84(visual_fp, center_lat, center_lon)
                 sec_type = sec.section_type
                 cat = sec_type.category
                 cat_color = CATEGORY_COLORS.get(cat, "#2E86AB")
@@ -185,40 +225,61 @@ def build_3d_geojson_data(
                 sec_gfa = round(sec.gfa, 1)
                 sec_living = round(sec_gfa * 0.72, 1)
                 sec_apts = sum(sec_type.apartments_per_floor.values()) * sec_floors
+                has_bim = bool(getattr(sec_type, "has_bim_model", getattr(sec_type, "has_bim", False)))
+                sec_code = getattr(sec_type, "section_code", "") or ""
+                sec_id_str = getattr(sec_type, "id", "") or ""
+
+                sec_props = {
+                    "id": f"{b_idx + 1}_{s_idx + 1}",
+                    "building_id": b_idx + 1,
+                    "section_index": s_idx + 1,
+                    "building_name": f"Корпус {b_idx + 1}",
+                    "section_name": sec_type.name,
+                    "section_code": sec_code,
+                    "section_id": sec_id_str,
+                    "full_name": f"Корпус {b_idx + 1}, Секция {s_idx + 1} ({sec_type.name})",
+                    "category": cat,
+                    "category_name": cat_name,
+                    "floors": sec_floors,
+                    "levels": sec_floors,
+                    "height": sec_height,
+                    "height_m": sec_height,
+                    "floor_height": floor_h,
+                    "min_height": 0.0,
+                    "footprint_area": sec_footprint,
+                    "gfa": sec_gfa,
+                    "living_area": sec_living,
+                    "apartments": sec_apts,
+                    "has_commercial": sec_type.has_commercial_ground,
+                    "has_bim": has_bim,
+                    "building_floors": b.floors,
+                    "building_height": round(b_max_h, 2),
+                    "building_gfa": round(b_gfa, 1),
+                    "building_apartments": b_apts,
+                    "building_sections": len(b.sections),
+                    "building_typology": b.typology,
+                    "color_building": b_color,
+                    "color_category": cat_color,
+                }
 
                 building_features.append({
                     "type": "Feature",
                     "geometry": mapping(sec_wgs),
-                    "properties": {
-                        "id": f"{b_idx + 1}_{s_idx + 1}",
-                        "building_id": b_idx + 1,
-                        "section_index": s_idx + 1,
-                        "building_name": f"Корпус {b_idx + 1}",
-                        "section_name": sec_type.name,
-                        "full_name": f"Корпус {b_idx + 1}, Секция {s_idx + 1} ({sec_type.name})",
-                        "category": cat,
-                        "category_name": cat_name,
-                        "floors": sec_floors,
-                        "levels": sec_floors,
-                        "height": sec_height,
-                        "height_m": sec_height,
-                        "floor_height": floor_h,
-                        "min_height": 0.0,
-                        "footprint_area": sec_footprint,
-                        "gfa": sec_gfa,
-                        "living_area": sec_living,
-                        "apartments": sec_apts,
-                        "has_commercial": sec_type.has_commercial_ground,
-                        "building_floors": b.floors,
-                        "building_height": round(b_max_h, 2),
-                        "building_gfa": round(b_gfa, 1),
-                        "building_apartments": b_apts,
-                        "building_sections": len(b.sections),
-                        "building_typology": b.typology,
-                        "color_building": b_color,
-                        "color_category": cat_color,
-                    },
+                    "properties": sec_props,
                 })
+
+                if has_bim:
+                    marker_geom = _make_bim_roof_marker(sec.footprint, inset_m=0.14)
+                    if marker_geom is not None:
+                        marker_wgs = _to_wgs84(marker_geom, center_lat, center_lon)
+                        bim_props = dict(sec_props)
+                        bim_props["min_height"] = sec_height
+                        bim_props["marker_height"] = round(sec_height + 0.45, 2)
+                        bim_marker_features.append({
+                            "type": "Feature",
+                            "geometry": mapping(marker_wgs),
+                            "properties": bim_props,
+                        })
 
     # 5. Внутриквартальные дороги (Улично-дорожная сеть)
     road_features = []
@@ -306,10 +367,16 @@ def build_3d_geojson_data(
     if include_surroundings and abs(center_lat) > 1.0 and abs(center_lon) > 1.0:
         try:
             from src.geo.osm_surroundings import get_surrounding_buildings
+            eff_radius = float(surroundings_radius)
+            if site and getattr(site, "boundary", None) is not None and not site.boundary.is_empty:
+                minx, miny, maxx, maxy = site.boundary.bounds
+                half_diag = 0.5 * math.hypot(maxx - minx, maxy - miny)
+                if half_diag > 220.0:
+                    eff_radius = round(max(eff_radius, min(650.0, half_diag + 150.0)))
             surroundings_data = get_surrounding_buildings(
                 center_lat,
                 center_lon,
-                radius_m=surroundings_radius,
+                radius_m=eff_radius,
                 exclude_geom=boundary_wgs,
             )
             # Применяем пользовательские переопределения высот окружающих зданий
@@ -347,6 +414,7 @@ def build_3d_geojson_data(
         "roads": {"type": "FeatureCollection", "features": road_features},
         "parking": {"type": "FeatureCollection", "features": parking_features},
         "buildings": {"type": "FeatureCollection", "features": building_features},
+        "bim_markers": {"type": "FeatureCollection", "features": bim_marker_features},
         "surroundings": surroundings_data,
         "insolation_facets": insolation_facets_fc,
         "insolation_summary": insolation_summary,
@@ -1100,27 +1168,38 @@ def generate_3d_viewer_html(
   function updateLegend(mode) {{
     const el = document.getElementById('legend-wrap');
     if (!el) return;
+    let mainHtml = '';
     if (mode === 'floors') {{
-      el.innerHTML = `
-        <div class="legend-row"><span class="legend-chip" style="background:#38bdf8"></span> 1–4 этажа</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#3b82f6"></span> 5–8 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#10b981"></span> 9–11 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#f59e0b"></span> 12–15 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#f97316"></span> 16–23 этажа</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#ef4444"></span> 24+ этажей</div>
+      mainHtml = `
+        <div style="font-weight:700; color:#0f172a; margin-bottom:4px; font-size:11.5px;">Этажность секций (цвет)</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#38bdf8"></span> 1–4 эт. (малоэтажная)</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#3b82f6"></span> 5–8 эт. (среднеэтажная)</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#10b981"></span> 9–11 эт.</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#f59e0b"></span> 12–15 эт. (многоэтажная)</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#f97316"></span> 16–23 эт.</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#ef4444"></span> 24+ эт. (высотная)</div>
       `;
     }} else if (mode === 'categories') {{
-      el.innerHTML = `
+      mainHtml = `
+        <div style="font-weight:700; color:#0f172a; margin-bottom:4px; font-size:11.5px;">Типы секций</div>
         <div class="legend-row"><span class="legend-chip" style="background:#2E86AB"></span> Рядовая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#E67E22"></span> Угловая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#8E44AD"></span> Торцевая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#9B59B6"></span> Точечная башня</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#0ea5e9"></span> Универсальная (Ш)</div>
       `;
     }} else if (mode === 'buildings') {{
-      el.innerHTML = '<div style="color:#64748b;font-size:11px;">Каждый корпус окрашен индивидуальным цветом</div>';
+      mainHtml = '<div style="color:#64748b;font-size:11px;">Каждый корпус окрашен индивидуальным цветом</div>';
     }} else {{
-      el.innerHTML = '<div style="color:#64748b;font-size:11px;">Монохромный архитектурный стиль</div>';
+      mainHtml = '<div style="color:#64748b;font-size:11px;">Монохромный архитектурный стиль</div>';
     }}
+    const structuralHtml = `
+      <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;display:flex;flex-direction:column;gap:4px;">
+        <div class="legend-row"><span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:13px;font-weight:700;color:#0f172a;flex-shrink:0;">◈</span> <span><b>BIM-модель (IFC)</b> — маркер на крыше</span></div>
+        <div class="legend-row"><span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:11px;color:#475569;flex-shrink:0;">▯▯</span> <span>Шов между секциями (условный)</span></div>
+      </div>
+    `;
+    el.innerHTML = mainHtml + structuralHtml;
   }}
 
   function installLayers() {{
@@ -1167,6 +1246,12 @@ def generate_3d_viewer_html(
       map.addSource('buildings', {{ type: 'geojson', data: DATA.buildings || emptyFC }});
     }} else if (DATA.buildings) {{
       map.getSource('buildings').setData(DATA.buildings);
+    }}
+
+    if (!map.getSource('bim_markers')) {{
+      map.addSource('bim_markers', {{ type: 'geojson', data: DATA.bim_markers || emptyFC }});
+    }} else if (DATA.bim_markers) {{
+      map.getSource('bim_markers').setData(DATA.bim_markers);
     }}
 
     // Слой-разделитель: плоские векторные слои (граница, дороги, красные линии)
@@ -1343,6 +1428,21 @@ def generate_3d_viewer_html(
         }}
       }});
     }}
+
+    // 7.1. Маркеры наличия BIM-модели на крыше секции (не цветом)
+    if (!map.getLayer('buildings-bim-markers')) {{
+      map.addLayer({{
+        id: 'buildings-bim-markers',
+        type: 'fill-extrusion',
+        source: 'bim_markers',
+        paint: {{
+          'fill-extrusion-height': ['to-number', ['coalesce', ['get', 'marker_height'], 0.5], 0.5],
+          'fill-extrusion-base': ['to-number', ['coalesce', ['get', 'min_height'], 0], 0],
+          'fill-extrusion-color': '#0f172a',
+          'fill-extrusion-opacity': 0.92
+        }}
+      }});
+    }}
   }}
 
   function switchBasemap(key) {{
@@ -1514,6 +1614,9 @@ def generate_3d_viewer_html(
         if (map && map.getLayer('buildings-3d')) {{
           map.setFilter('buildings-3d', ['>=', ['to-number', ['get', 'floors'], 1], minF]);
         }}
+        if (map && map.getLayer('buildings-bim-markers')) {{
+          map.setFilter('buildings-bim-markers', ['>=', ['to-number', ['get', 'floors'], 1], minF]);
+        }}
       }});
     }}
 
@@ -1530,7 +1633,7 @@ def generate_3d_viewer_html(
         }});
       }});
     }}
-    setupToggle('toggle-buildings', ['buildings-3d']);
+    setupToggle('toggle-buildings', ['buildings-3d', 'buildings-bim-markers']);
     setupToggle('toggle-surroundings', ['surroundings-3d']);
     setupToggle('toggle-roads', ['roads-fill', 'roads-casing', 'roads-line', 'roads-buffer-fill']);
     setupToggle('toggle-boundary', ['boundary-line', 'boundary-fill']);
@@ -1570,9 +1673,17 @@ def generate_3d_viewer_html(
         map.getCanvas().style.cursor = '';
       }});
 
-      map.on('click', 'buildings-3d', (e) => {{
+      const hoverPopup = new maplibregl.Popup({{
+        closeButton: false,
+        closeOnClick: false,
+        offset: 10
+      }});
+
+      function handleSectionClick(e) {{
         if (!e.features.length) return;
+        hoverPopup.remove();
         const p = e.features[0].properties;
+        const hasBim = (p.has_bim === true || p.has_bim === 'true') || /Ш1(\\b|[-_.\\s]|$)/i.test(String(p.section_code || p.full_name || p.section_id || p.id || ''));
 
         const content = `
           <div class="popup-title">${{p.full_name}}</div>
@@ -1584,6 +1695,7 @@ def generate_3d_viewer_html(
           <div class="popup-row"><span class="popup-label">Жилая площадь:</span><span class="popup-val">${{p.living_area}} м²</span></div>
           <div class="popup-row"><span class="popup-label">Квартир в секции:</span><span class="popup-val">${{p.apartments}} шт.</span></div>
           <div class="popup-row"><span class="popup-label">1-й этаж коммерция:</span><span class="popup-val">${{p.has_commercial ? 'Да' : 'Нет'}}</span></div>
+          <div class="popup-row"><span class="popup-label">BIM-модель:</span><span class="popup-val">${{hasBim ? 'Да (IFC)' : 'Нет'}}</span></div>
           <div style="margin-top:6px;padding-top:4px;border-top:1px dashed #cbd5e1;font-size:11px;color:#64748b;">
             <b>${{p.building_name}}</b>: этажность ${{p.building_floors}} эт. (${{p.building_height}} м), ${{p.building_sections}} секц.
           </div>
@@ -1596,14 +1708,30 @@ def generate_3d_viewer_html(
             window.parent.postMessage({{ type: 'section_click', section_id: p.id || p.section_id }}, '*');
           }} catch (_) {{}}
         }}
-      }});
+      }}
 
-      map.on('mouseenter', 'buildings-3d', () => {{
+      function handleSectionHover(e) {{
         map.getCanvas().style.cursor = 'pointer';
-      }});
-      map.on('mouseleave', 'buildings-3d', () => {{
+        if (!e.features.length) return;
+        const p = e.features[0].properties;
+        const hasBim = (p.has_bim === true || p.has_bim === 'true') || /Ш1(\\b|[-_.\\s]|$)/i.test(String(p.section_code || p.full_name || p.section_id || p.id || ''));
+        hoverPopup
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font-size:11.5px;line-height:1.35;"><b>${{p.full_name}}</b><br>${{p.floors}} эт. (${{p.height}} м) · BIM-модель: <b>${{hasBim ? 'да' : 'нет'}}</b></div>`)
+          .addTo(map);
+      }}
+
+      function handleSectionLeave() {{
         map.getCanvas().style.cursor = '';
-      }});
+        hoverPopup.remove();
+      }}
+
+      map.on('click', 'buildings-3d', handleSectionClick);
+      map.on('click', 'buildings-bim-markers', handleSectionClick);
+      map.on('mousemove', 'buildings-3d', handleSectionHover);
+      map.on('mousemove', 'buildings-bim-markers', handleSectionHover);
+      map.on('mouseleave', 'buildings-3d', handleSectionLeave);
+      map.on('mouseleave', 'buildings-bim-markers', handleSectionLeave);
     }}
   }}
 

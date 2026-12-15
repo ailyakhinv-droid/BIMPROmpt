@@ -14,7 +14,7 @@ import sys
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -33,6 +33,7 @@ from dashboard_prototype.generator_service import (
     inspect_cad_bytes,
     export_file_3d_html,
     export_file_report,
+    export_html_report,
     lookup_pkk_parcel,
     parse_gpzu_table,
     process_gpzu_upload,
@@ -431,6 +432,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self._safe_write(bytes_out)
             except Exception as e:
                 self.send_error(500, f"Ошибка формирования отчета: {e}")
+            return
+
+        # Экспорт автономного HTML/PDF-отчета
+        elif parsed.path in ("/api/export/report_html", "/api/export/report-html"):
+            try:
+                qs = parse_qs(parsed.query)
+                variant_id = qs.get("variant_id", [None])[0]
+                html_file = TEMP_DIR / "report.html"
+                html_out = export_html_report(html_file, active_variant_id=variant_id)
+                bytes_out = html_out.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Disposition", 'inline; filename="siteeval_report.html"')
+                self.send_header("Content-Length", str(len(bytes_out)))
+                self._send_cors_headers()
+                self.end_headers()
+                self._safe_write(bytes_out)
+            except Exception as e:
+                self.send_error(500, f"Ошибка формирования HTML-отчета: {e}")
             return
 
         if parsed.path == "/favicon.ico":

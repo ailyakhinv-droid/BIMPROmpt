@@ -347,6 +347,76 @@
       pointer-events: auto;
     }
 
+    .v3d-floating-legend {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 25;
+      width: 248px;
+      max-height: calc(100% - 110px);
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+      font-size: 11.5px;
+      color: #334155;
+    }
+    .v3d-floating-legend-controls {
+      padding: 7px 10px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      background: rgba(248, 250, 252, 0.7);
+    }
+    .v3d-floating-legend-controls select {
+      width: 100%;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .v3d-floating-legend.collapsed .v3d-floating-legend-controls {
+      display: none;
+    }
+    .v3d-floating-legend-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: rgba(248, 250, 252, 0.9);
+      border-bottom: 1px solid #e2e8f0;
+      font-weight: 700;
+      font-size: 11.5px;
+      color: #0f172a;
+      cursor: pointer;
+      user-select: none;
+    }
+    .v3d-floating-legend-toggle {
+      background: transparent;
+      border: none;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+    .v3d-floating-legend-body {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .v3d-floating-legend.collapsed .v3d-floating-legend-body {
+      display: none;
+    }
+    .v3d-floating-legend.collapsed .v3d-floating-legend-hdr {
+      border-bottom: none;
+    }
+
   </style>
 </head>
 <body>
@@ -373,6 +443,23 @@
     🖱️ ПКМ / Ctrl + ЛКМ — вращение и наклон | Колесико — зум
   </div>
 
+  <div id="v3d-floating-legend" class="v3d-floating-legend" style="display: none;">
+    <div id="v3d-floating-legend-hdr" class="v3d-floating-legend-hdr">
+      <span id="v3d-floating-legend-title">Типы секций</span>
+      <button type="button" id="v3d-legend-toggle" class="v3d-floating-legend-toggle" aria-label="Свернуть легенду">▾</button>
+    </div>
+    <div class="v3d-floating-legend-controls">
+      <select id="v3d-floating-color-mode" aria-label="Режим раскраски 3D-зданий">
+        <option value="categories" selected>По типу секции</option>
+        <option value="floors">По этажности (градиент)</option>
+        <option value="buildings">По корпусам</option>
+        <option value="insolation">☀️ Инсоляция (СанПиН)</option>
+        <option value="neutral">Нейтральный архитектурный</option>
+      </select>
+    </div>
+    <div id="v3d-floating-legend-body" class="v3d-floating-legend-body"></div>
+  </div>
+
   <aside id="ui-panel" class="ui-panel collapsed" style="display: none !important;">
     <header class="panel-header">
       <div class="panel-header-top">
@@ -397,10 +484,10 @@
     <div class="group">
       <div class="group-title">Раскраска 3D-зданий</div>
       <select id="select-color-mode">
+        <option value="categories" selected>По типам секций</option>
         <option value="floors">По этажности (Градиент)</option>
         <option value="insolation">☀️ Инсоляция (СанПиН 1.2.3685-21)</option>
         <option value="buildings">По корпусам</option>
-        <option value="categories">По типам секций</option>
         <option value="neutral">Нейтральный архитектурный</option>
       </select>
 
@@ -487,6 +574,7 @@
   "roads": {"type": "FeatureCollection", "features": []},
   "parking": {"type": "FeatureCollection", "features": []},
   "buildings": {"type": "FeatureCollection", "features": []},
+  "bim_markers": {"type": "FeatureCollection", "features": []},
   "surroundings": {"type": "FeatureCollection", "features": []}
 }
 </script>
@@ -730,41 +818,72 @@
 
   function updateLegend(mode) {
     const el = document.getElementById('legend-wrap');
-    if (!el) return;
+    const floatBody = document.getElementById('v3d-floating-legend-body');
+    const floatTitle = document.getElementById('v3d-floating-legend-title');
+    let mainHtml = '';
+    let titleText = 'Легенда 3D-сцены';
+
     if (mode === 'floors') {
-      el.innerHTML = `
-        <div class="legend-row"><span class="legend-chip" style="background:#38bdf8"></span> 1–4 этажа</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#3b82f6"></span> 5–8 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#10b981"></span> 9–11 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#f59e0b"></span> 12–15 этажей</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#f97316"></span> 16–23 этажа</div>
-        <div class="legend-row"><span class="legend-chip" style="background:#ef4444"></span> 24+ этажей</div>
+      titleText = 'Этажность секций';
+      mainHtml = `
+        <div class="legend-row"><span class="legend-chip" style="background:#38bdf8"></span> <b>1–4 эт.</b> <span style="color:#64748b;">(малоэтажная)</span></div>
+        <div class="legend-row"><span class="legend-chip" style="background:#3b82f6"></span> <b>5–8 эт.</b> <span style="color:#64748b;">(среднеэтажная)</span></div>
+        <div class="legend-row"><span class="legend-chip" style="background:#10b981"></span> <b>9–11 эт.</b></div>
+        <div class="legend-row"><span class="legend-chip" style="background:#f59e0b"></span> <b>12–15 эт.</b> <span style="color:#64748b;">(многоэтажная)</span></div>
+        <div class="legend-row"><span class="legend-chip" style="background:#f97316"></span> <b>16–23 эт.</b></div>
+        <div class="legend-row"><span class="legend-chip" style="background:#ef4444"></span> <b>24+ эт.</b> <span style="color:#64748b;">(высотная)</span></div>
       `;
     } else if (mode === 'insolation') {
+      titleText = 'Инсоляция (СанПиН)';
       const summary = DATA.insolation_summary;
       const rate = summary ? `${summary.compliance_rate_percent}%` : '—';
       const norm = summary ? `${summary.required_hours} ч` : '2.0 ч';
-      el.innerHTML = `
-        <div style="font-weight:700; color:#0f172a; margin-bottom:4px; font-size:11.5px;">☀️ СанПиН 1.2.3685-21 (норма ${norm})</div>
+      mainHtml = `
+        <div style="font-weight:700; color:#0f172a; margin-bottom:2px; font-size:11px;">☀️ Норма ${norm}</div>
         <div class="legend-row"><span class="legend-chip" style="background:#10b981"></span> ≥ ${norm} (Норма выполнена)</div>
         <div class="legend-row"><span class="legend-chip" style="background:#f59e0b"></span> Пограничная инсоляция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#ef4444"></span> Дефицит инсоляции</div>
-        <div style="font-size:11px; color:#2563eb; font-weight:700; margin-top:5px; padding-top:4px; border-top:1px dashed #cbd5e1;">
+        <div style="font-size:11px; color:#2563eb; font-weight:700; margin-top:2px;">
           Соответствие: ${rate}
         </div>
       `;
     } else if (mode === 'categories') {
-      el.innerHTML = `
+      titleText = 'Типы секций';
+      mainHtml = `
         <div class="legend-row"><span class="legend-chip" style="background:#2E86AB"></span> Рядовая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#E67E22"></span> Угловая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#8E44AD"></span> Торцевая секция</div>
         <div class="legend-row"><span class="legend-chip" style="background:#9B59B6"></span> Точечная башня</div>
+        <div class="legend-row"><span class="legend-chip" style="background:#0ea5e9"></span> Универсальная (Ш)</div>
       `;
     } else if (mode === 'buildings') {
-      el.innerHTML = '<div style="color:#64748b;font-size:11px;">Каждый корпус окрашен индивидуальным цветом</div>';
+      titleText = 'Корпуса';
+      mainHtml = '<div style="color:#64748b;font-size:11px;">Каждый корпус окрашен индивидуальным цветом</div>';
     } else {
-      el.innerHTML = '<div style="color:#64748b;font-size:11px;">Монохромный архитектурный стиль</div>';
+      titleText = 'Архитектурный вид';
+      mainHtml = '<div style="color:#64748b;font-size:11px;">Монохромный архитектурный стиль</div>';
     }
+
+    const structuralHtml = `
+      <div style="margin-top:4px;padding-top:5px;border-top:1px dashed #cbd5e1;display:flex;flex-direction:column;gap:4px;">
+        <div class="legend-row">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:13px;font-weight:700;color:#0f172a;flex-shrink:0;">◈</span>
+          <span><b>BIM-модель (IFC)</b> на крыше</span>
+        </div>
+        <div class="legend-row">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:11px;color:#475569;flex-shrink:0;">▯▯</span>
+          <span>Шов секций (условный)</span>
+        </div>
+      </div>
+    `;
+
+    if (el) el.innerHTML = mainHtml + structuralHtml;
+    if (floatTitle) floatTitle.textContent = titleText;
+    if (floatBody) floatBody.innerHTML = mainHtml + structuralHtml;
+    const floatSel = document.getElementById('v3d-floating-color-mode');
+    if (floatSel && floatSel.value !== mode) floatSel.value = mode;
+    const panelSel = document.getElementById('select-color-mode');
+    if (panelSel && panelSel.value !== mode) panelSel.value = mode;
   }
 
   function installLayers() {
@@ -812,6 +931,12 @@
       map.addSource('buildings', { type: 'geojson', data: DATA.buildings || emptyFC });
     } else if (DATA.buildings) {
       map.getSource('buildings').setData(DATA.buildings);
+    }
+
+    if (!map.getSource('bim_markers')) {
+      map.addSource('bim_markers', { type: 'geojson', data: DATA.bim_markers || emptyFC });
+    } else if (DATA.bim_markers) {
+      map.getSource('bim_markers').setData(DATA.bim_markers);
     }
 
     if (!map.getSource('insolation_facets')) {
@@ -973,7 +1098,7 @@
     // 7. 3D-здания проекта (экструзия)
     if (!map.getLayer('buildings-3d')) {
       const colorSelect = document.getElementById('select-color-mode');
-      const colorMode = (colorSelect && colorSelect.value) || 'floors';
+      const colorMode = (colorSelect && colorSelect.value) || 'categories';
       map.addLayer({
         id: 'buildings-3d',
         type: 'fill-extrusion',
@@ -981,8 +1106,23 @@
         paint: {
           'fill-extrusion-height': ['to-number', ['coalesce', ['get', 'height'], ['get', 'height_m'], 9], 9],
           'fill-extrusion-base': ['to-number', ['coalesce', ['get', 'min_height'], 0], 0],
-          'fill-extrusion-color': (colorMode === 'insolation') ? '#f1f5f9' : (COLOR_EXPRESSIONS[colorMode] || COLOR_EXPRESSIONS.floors),
+          'fill-extrusion-color': (colorMode === 'insolation') ? '#f1f5f9' : (COLOR_EXPRESSIONS[colorMode] || COLOR_EXPRESSIONS.categories),
           'fill-extrusion-opacity': 0.95
+        }
+      });
+    }
+
+    // 7.1. Маркеры наличия BIM-модели на крыше секции (не цветом)
+    if (!map.getLayer('buildings-bim-markers')) {
+      map.addLayer({
+        id: 'buildings-bim-markers',
+        type: 'fill-extrusion',
+        source: 'bim_markers',
+        paint: {
+          'fill-extrusion-height': ['to-number', ['coalesce', ['get', 'marker_height'], 0.5], 0.5],
+          'fill-extrusion-base': ['to-number', ['coalesce', ['get', 'min_height'], 0], 0],
+          'fill-extrusion-color': '#0f172a',
+          'fill-extrusion-opacity': 0.92
         }
       });
     }
@@ -1101,7 +1241,7 @@
   function initLayers() {
     installLayers();
     switchBasemap(initBasemapKey);
-    updateLegend(document.getElementById('select-color-mode')?.value || 'floors');
+    updateLegend(document.getElementById('select-color-mode')?.value || 'categories');
   }
 
   function fitToData(animated = true) {
@@ -1227,6 +1367,9 @@
         if (map && map.getLayer('buildings-3d')) {
           map.setFilter('buildings-3d', ['>=', ['to-number', ['get', 'floors'], 1], minF]);
         }
+        if (map && map.getLayer('buildings-bim-markers')) {
+          map.setFilter('buildings-bim-markers', ['>=', ['to-number', ['get', 'floors'], 1], minF]);
+        }
       });
     }
 
@@ -1243,7 +1386,25 @@
         });
       });
     }
-    setupToggle('toggle-buildings', ['buildings-3d']);
+    setupToggle('toggle-buildings', ['buildings-3d', 'buildings-bim-markers']);
+
+    const floatLegendEl = document.getElementById('v3d-floating-legend');
+    const floatLegendHdr = document.getElementById('v3d-floating-legend-hdr');
+    const floatLegendBtn = document.getElementById('v3d-legend-toggle');
+    if (floatLegendEl && floatLegendHdr) {
+      floatLegendHdr.addEventListener('click', () => {
+        const isCollapsed = floatLegendEl.classList.toggle('collapsed');
+        if (floatLegendBtn) floatLegendBtn.textContent = isCollapsed ? '▸' : '▾';
+      });
+    }
+    const floatColorSel = document.getElementById('v3d-floating-color-mode');
+    const panelColorSel = document.getElementById('select-color-mode');
+    if (floatColorSel && panelColorSel) {
+      floatColorSel.addEventListener('change', (e) => {
+        panelColorSel.value = e.target.value;
+        panelColorSel.dispatchEvent(new Event('change'));
+      });
+    }
     setupToggle('toggle-insolation-facets', ['insolation-facets-3d']);
     setupToggle('toggle-surroundings-facets', ['surroundings-insolation-facets-3d']);
     setupToggle('toggle-surroundings', ['surroundings-3d']);
@@ -1452,11 +1613,24 @@
         map.getCanvas().style.cursor = '';
       });
 
-      map.on('click', 'buildings-3d', (e) => {
+      const hoverPopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        offset: 10
+      });
+
+      function isSectionHasBim(p) {
+        if (p && (p.has_bim === true || p.has_bim === 'true')) return true;
+        if (p && (p.has_bim === false || p.has_bim === 'false')) return false;
+        return /Ш1(\b|[-_.\s]|$)/i.test(String((p && (p.section_code || p.full_name || p.section_id || p.id)) || ''));
+      }
+
+      function handleSectionClick(e) {
         if (!e.features.length) return;
+        hoverPopup.remove();
         const p = e.features[0].properties;
-        const isSh1 = /Ш1(\b|[-_.\s]|$)/i.test(String(p.full_name || p.section_id || p.id || ''));
-        const bimBtnHtml = isSh1
+        const hasBim = isSectionHasBim(p);
+        const bimBtnHtml = hasBim
           ? `<div style="margin-top:8px;">
                <button type="button" id="btn-popup-bim-viewer" style="width:100%;padding:6px 10px;background:#2563eb;color:#ffffff;border:none;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;">
                  Ознакомиться с BIM-моделью
@@ -1474,6 +1648,7 @@
           <div class="popup-row"><span class="popup-label">Жилая площадь:</span><span class="popup-val">${p.living_area} м²</span></div>
           <div class="popup-row"><span class="popup-label">Квартир в секции:</span><span class="popup-val">${p.apartments} шт.</span></div>
           <div class="popup-row"><span class="popup-label">1-й этаж коммерция:</span><span class="popup-val">${p.has_commercial ? 'Да' : 'Нет'}</span></div>
+          <div class="popup-row"><span class="popup-label">BIM-модель:</span><span class="popup-val">${hasBim ? 'Да (IFC)' : 'Нет'}</span></div>
           <div style="margin-top:6px;padding-top:4px;border-top:1px dashed #cbd5e1;font-size:11px;color:#64748b;">
             <b>${p.building_name}</b>: этажность ${p.building_floors} эт. (${p.building_height} м), ${p.building_sections} секц.
           </div>
@@ -1482,7 +1657,7 @@
 
         popup.setLngLat(e.lngLat).setHTML(content).addTo(map);
 
-        if (isSh1) {
+        if (hasBim) {
           const popupEl = popup.getElement();
           const btnBim = popupEl ? popupEl.querySelector('#btn-popup-bim-viewer') : document.getElementById('btn-popup-bim-viewer');
           if (btnBim) {
@@ -1508,14 +1683,30 @@
             window.parent.postMessage({ type: 'section_click', section_id: p.id || p.section_id }, '*');
           } catch (_) {}
         }
-      });
+      }
 
-      map.on('mouseenter', 'buildings-3d', () => {
+      function handleSectionHover(e) {
         map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', 'buildings-3d', () => {
+        if (!e.features.length) return;
+        const p = e.features[0].properties;
+        const hasBim = isSectionHasBim(p);
+        hoverPopup
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font-size:11.5px;line-height:1.35;"><b>${p.full_name}</b><br>${p.floors} эт. (${p.height} м) · BIM-модель: <b>${hasBim ? 'да' : 'нет'}</b></div>`)
+          .addTo(map);
+      }
+
+      function handleSectionLeave() {
         map.getCanvas().style.cursor = '';
-      });
+        hoverPopup.remove();
+      }
+
+      map.on('click', 'buildings-3d', handleSectionClick);
+      map.on('click', 'buildings-bim-markers', handleSectionClick);
+      map.on('mousemove', 'buildings-3d', handleSectionHover);
+      map.on('mousemove', 'buildings-bim-markers', handleSectionHover);
+      map.on('mouseleave', 'buildings-3d', handleSectionLeave);
+      map.on('mouseleave', 'buildings-bim-markers', handleSectionLeave);
     }
   }
 
@@ -1582,6 +1773,10 @@
     const hasBoundary = DATA.boundary && DATA.boundary.features && DATA.boundary.features.length > 0;
     if (overlay) {
       overlay.style.display = (hasBuildings || hasBoundary) ? 'none' : 'flex';
+    }
+    const floatLegend = document.getElementById('v3d-floating-legend');
+    if (floatLegend) {
+      floatLegend.style.display = hasBuildings ? 'block' : 'none';
     }
 
     const badgeBld = document.getElementById('v3d-count-buildings');
@@ -1684,7 +1879,7 @@
         }
       } else {
         if (selColor && selColor.value === 'insolation') {
-          selColor.value = 'floors';
+          selColor.value = 'categories';
           selColor.dispatchEvent(new Event('change'));
         }
       }

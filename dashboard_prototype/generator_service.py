@@ -60,7 +60,7 @@ from src.visualization.map_view import generate_leaflet_map_html
 export_dxf = None
 from src.export.html_3d_export import export_3d_html
 export_geojson = None
-from src.export.report import generate_report
+from src.export.report import generate_report, generate_html_report
 parse_cad_site = None
 inspect_cad_layers = None
 from src.geo.msk_converter import (
@@ -198,6 +198,7 @@ _LAST_STATE = {
     "config": None,
     "balance": None,
     "insolation_report": None,
+    "last_result": None,
 }
 
 _CONFIG = None
@@ -260,6 +261,7 @@ def get_library_catalog() -> list[dict[str, Any]]:
             "apartments_per_floor": s.apartments_per_floor,
             "total_apartments_per_floor": total_apts,
             "apt_areas": getattr(s, "apt_areas", {}),
+            "has_bim": bool(getattr(s, "has_bim_model", getattr(s, "has_bim", False))),
         })
     return catalog
 
@@ -1236,6 +1238,8 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     if params.get("stage") == 1 or params.get("preview_only") is True:
         return preview_site(params)
 
+    set_optimization_progress({"active": True, "percent": 5})
+
     config = get_config()
     library = get_library()
 
@@ -1388,7 +1392,10 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         if abs(lat) > 1.0 and abs(lon) > 1.0:
             try:
                 from src.geo.osm_surroundings import get_surrounding_buildings
-                surr_fc = get_surrounding_buildings(lat, lon, radius_m=220.0)
+                minx_s, miny_s, maxx_s, maxy_s = site.boundary.bounds
+                half_diag_s = 0.5 * math.hypot(maxx_s - minx_s, maxy_s - miny_s)
+                surr_radius = round(max(220.0, min(650.0, half_diag_s + 150.0))) if half_diag_s > 220.0 else 220.0
+                surr_fc = get_surrounding_buildings(lat, lon, radius_m=surr_radius)
                 surrounding_buildings_list = surr_fc.get("features", [])
             except Exception as e:
                 print(f"Ошибка загрузки окружения для инсоляции: {e}")
@@ -1836,6 +1843,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         res = eng.generate(p_cfg)
         return _calibrate_for_ground_parking(target_site, res, selected_norm)
 
+    set_optimization_progress({"percent": 15})
     if gen_mode == "fixed":
         buildings = _generate_buildings_for_site(site, placement_cfg)
         tep = calculate_tep(site, buildings, config)
@@ -1916,6 +1924,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         return calibrated_b, rep
 
     # 6. Баланс территории и машиномест
+    set_optimization_progress({"percent": 28})
     buildings, v1_insol = _run_insolation_and_surroundings(buildings)
     tep = calculate_tep(site, buildings, config)
 
@@ -1949,6 +1958,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     )
 
     # Вариант 2 (Квартальный с акцентами)
+    set_optimization_progress({"percent": 42})
     v2_floors = min(9, max_f_from_h)
     v2_dom_floors = min(17, max_f_from_h)
     v2_cfg = PlacementConfig(
@@ -1986,7 +1996,9 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     v2_insol = v1_insol
     try:
         v2_buildings = _generate_buildings_for_site(site, v2_cfg)
+        set_optimization_progress({"percent": 55})
         v2_buildings, v2_insol = _run_insolation_and_surroundings(v2_buildings)
+        set_optimization_progress({"percent": 68})
         v2_tep = calculate_tep(site, v2_buildings, config)
         v2_balance = calculate_territory_balance(
             site.area,
@@ -2023,6 +2035,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         var2["variant_tag"] = "С акцентами"
 
     # Вариант 3 (Квартальный высотный)
+    set_optimization_progress({"percent": 75})
     v3_floors = min(9, max_f_from_h)
     v3_dom_floors = max_f_from_h
     v3_cfg = PlacementConfig(
@@ -2060,7 +2073,9 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     v3_insol = v1_insol
     try:
         v3_buildings = _generate_buildings_for_site(site, v3_cfg)
+        set_optimization_progress({"percent": 84})
         v3_buildings, v3_insol = _run_insolation_and_surroundings(v3_buildings)
+        set_optimization_progress({"percent": 94})
         v3_tep = calculate_tep(site, v3_buildings, config)
         v3_balance = calculate_territory_balance(
             site.area,
@@ -2097,6 +2112,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
         var3["variant_tag"] = "Высотный"
 
     # Сохраняем состояние для экспорта
+    set_optimization_progress({"active": False, "percent": 100})
     _LAST_STATE["site"] = site
     _LAST_STATE["buildings"] = buildings
     _LAST_STATE["tep"] = tep
@@ -2118,6 +2134,7 @@ def run_pipeline(params: dict[str, Any]) -> dict[str, Any]:
     var1_clean = dict(var1)
     var1["variants"] = [var1_clean, var2, var3]
     var1["active_variant_index"] = 0
+    _LAST_STATE["last_result"] = var1
     return var1
 
 
@@ -2365,6 +2382,8 @@ def _package_single_variant(
                 "section_index": s_idx + 1,
                 "type_id": s.section_type.id,
                 "type_name": s.section_type.name,
+                "section_code": getattr(s.section_type, "section_code", "") or "",
+                "has_bim": bool(getattr(s.section_type, "has_bim_model", getattr(s.section_type, "has_bim", False))),
                 "category": cat,
                 "category_label": category_labels.get(cat, cat),
                 "category_color": category_colors.get(cat, "#798392"),
@@ -2632,6 +2651,8 @@ def set_active_variant(index: int) -> dict[str, Any]:
         _LAST_STATE["balance"] = item["balance"]
         _LAST_STATE["insolation_report"] = item.get("insolation_report")
         _LAST_STATE["active_variant_index"] = index
+        if isinstance(_LAST_STATE.get("last_result"), dict):
+            _LAST_STATE["last_result"]["active_variant_index"] = index
         return {"status": "ok", "active_variant_index": index}
     return {"status": "error", "message": "Variant not found"}
 
@@ -2843,6 +2864,21 @@ def export_file_report(output_path: Path | None = None) -> str:
         filepath=output_path,
         balance=balance,
         insolation_report=insolation_report,
+    )
+
+
+def export_html_report(
+    output_path: Path | None = None,
+    active_variant_id: str | None = None,
+) -> str:
+    """Экспорт автономного HTML/PDF-отчета по ТЭП и вариантам застройки."""
+    last_result = _LAST_STATE.get("last_result")
+    if not last_result:
+        raise ValueError("Сначала выполните генерацию застройки")
+    return generate_html_report(
+        last_result,
+        active_variant_id=active_variant_id,
+        filepath=output_path,
     )
 
 

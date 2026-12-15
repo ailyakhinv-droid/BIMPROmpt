@@ -258,6 +258,7 @@ class TEP:
                 )
                 green_area = tb_result.effective_green_area
                 green_ratio = tb_result.effective_green_ratio
+                parking_spaces = tb_result.parking.required_total
             else:
                 green_area = max(0.0, site_area - building_area)
                 green_ratio = green_area / site_area if site_area > 0 else 0.0
@@ -267,7 +268,11 @@ class TEP:
 
         # Предельная этажность и высота среди всех секций
         max_floors = max((s.floors for b in buildings for s in b.sections), default=0)
-        max_height_m = max((getattr(s, "height_m", s.floors * 3.0) for b in buildings for s in b.sections), default=0.0)
+        max_height_m = max(
+            (getattr(s, "height", None) or getattr(s, "height_m", None) or s.floors * 3.0
+             for b in buildings for s in b.sections),
+            default=0.0,
+        )
 
         return cls(
             site_area=site_area,

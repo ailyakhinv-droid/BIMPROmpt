@@ -166,6 +166,7 @@
     btnToggleSurrInsol: document.getElementById('btn-toggle-surr-insol'),
     btnExport3d: document.getElementById('btn-export-3d'),
     btnExportReport: document.getElementById('btn-export-report'),
+    btnExportReportHtml: document.getElementById('btn-export-report-html'),
     btnStep3Back: document.getElementById('btn-step3-back'),
 
     // Section Library Modal
@@ -986,15 +987,28 @@
   function startCalcProgress() {
     if (!el.canvasLoadingOverlay) return;
     el.canvasLoadingOverlay.style.display = 'flex';
-    let pct = 12;
+    let pct = 5;
+    let serverPct = 5;
     if (el.calcProgressPctBadge) el.calcProgressPctBadge.textContent = `${pct}%`;
     if (el.calcProgressBarFill) el.calcProgressBarFill.style.width = `${pct}%`;
     clearInterval(calcProgressInterval);
-    calcProgressInterval = setInterval(() => {
-      pct = Math.min(90, pct + 8);
+    calcProgressInterval = setInterval(async () => {
+      try {
+        const resp = await fetch('/api/progress', { cache: 'no-store' });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.active && typeof data.percent === 'number' && data.percent > serverPct) {
+            serverPct = Math.min(99, data.percent);
+          }
+        }
+      } catch (_) {}
+      // Плавно подтягиваемся к реальному этапу или чуть вперёд (+6%), не упираясь в 90% в начале
+      const softCap = Math.min(98, serverPct + 6);
+      pct = Math.max(pct, serverPct);
+      if (pct < softCap) pct += 1;
       if (el.calcProgressPctBadge) el.calcProgressPctBadge.textContent = `${pct}%`;
       if (el.calcProgressBarFill) el.calcProgressBarFill.style.width = `${pct}%`;
-    }, 350);
+    }, 450);
   }
 
   function stopCalcProgress() {
@@ -1327,8 +1341,8 @@
       : `${fmtNum(bld.building_area)} м² (GFA ${fmtNum(bld.total_gfa)} м²)`;
     const insolHtml = getSectionInsolationSummary(sec, bld);
 
-    const checkCode = String((sec && (sec.type_name || sec.type_id || sec.label)) || (bld && (bld.name || bld.id)) || '');
-    const isSh1 = /Ш1(\b|[-_.\s]|$)/i.test(checkCode);
+    const checkCode = String((sec && (sec.section_code || sec.type_name || sec.type_id || sec.label)) || (bld && (bld.name || bld.id)) || '');
+    const isSh1 = (sec && sec.has_bim != null) ? !!sec.has_bim : /Ш1(\b|[-_.\s]|$)/i.test(checkCode);
     const bimBtnHtml = isSh1
       ? `<button type="button" class="svg-building-popover-bim-btn" id="btn-2d-popup-bim-viewer">Ознакомиться с BIM-моделью</button>`
       : '';
@@ -1502,7 +1516,7 @@
           const apts = s.total_apartments_per_floor != null ? fmtInt(s.total_apartments_per_floor) : '—';
           const ground = s.has_commercial_ground ? 'Коммерция' : 'Жилой';
           const rawCode = String(s.code || s.id || s.name || '');
-          const isSh1 = /^Ш1(\b|[-_.\s]|$)/i.test(rawCode.trim());
+          const isSh1 = (s.has_bim != null) ? !!s.has_bim : /^Ш1(\b|[-_.\s]|$)/i.test(rawCode.trim());
           const bimCell = isSh1
             ? '<td><button type="button" class="angle-btn btn-open-bim-lib" style="padding:4px 8px; font-size:11.5px; font-weight:600; white-space:nowrap;">Ознакомиться с BIM-моделью</button></td>'
             : '<td style="color:var(--text-muted);">—</td>';
@@ -1839,6 +1853,13 @@
     }
     if (el.btnExport3d) el.btnExport3d.addEventListener('click', () => triggerDownload('/api/export/3d-html', 'plan_3d.html'));
     if (el.btnExportReport) el.btnExportReport.addEventListener('click', () => triggerDownload('/api/export/report', 'tep_report.txt'));
+    if (el.btnExportReportHtml) {
+      el.btnExportReportHtml.addEventListener('click', () => {
+        const active = Array.isArray(state.currentScenarios) ? state.currentScenarios[state.activeVariantIndex] : null;
+        const vid = active && active.variant_id ? `?variant_id=${encodeURIComponent(active.variant_id)}` : '';
+        window.open(`/api/export/report_html${vid}`, '_blank');
+      });
+    }
 
     // Canvas tabs & basemap & layers
     if (el.tabCanvasSvg) el.tabCanvasSvg.addEventListener('click', () => setCanvasView('svg'));

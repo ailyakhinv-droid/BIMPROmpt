@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,54 @@ from shapely.geometry import MultiPolygon, Polygon, shape
 
 CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "osm_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+OVERPASS_MIRRORS: tuple[str, ...] = (
+    "https://overpass.osm.ch/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+)
+
+
+def _fetch_overpass_xml(
+    overpass_query: str,
+    headers: dict[str, str],
+    timeout_s: int = 8,
+    tag: str = "OSM Surroundings",
+) -> bytes | None:
+    """Выполнить Overpass-запрос с перебором зеркал и проверкой, что ответ — OSM XML."""
+    for mirror_url in OVERPASS_MIRRORS:
+        try:
+            resp = requests.post(
+                mirror_url,
+                data={"data": overpass_query},
+                headers=headers,
+                timeout=timeout_s,
+            )
+            resp.raise_for_status()
+            if b"<osm" not in resp.content[:512]:
+                raise ValueError("Ответ сервера не является OSM XML")
+            return resp.content
+        except Exception as e_ov:
+            print(f"[{tag}] Предупреждение: Overpass ({mirror_url}) недоступен ({e_ov}).")
+    return None
+
+
+def _filter_by_exclude_geom(
+    features: list[dict[str, Any]],
+    exclude_geom: Any | None,
+) -> list[dict[str, Any]]:
+    """Отфильтровать здания, пересекающиеся с геометрией участка."""
+    if exclude_geom is None or getattr(exclude_geom, "is_empty", True):
+        return features
+    filtered: list[dict[str, Any]] = []
+    for feat in features:
+        try:
+            poly = shape(feat["geometry"])
+            if not poly.intersects(exclude_geom):
+                filtered.append(feat)
+        except Exception:
+            filtered.append(feat)
+    return filtered
 
 
 def _safe_float(val: Any) -> float | None:
@@ -304,55 +353,69 @@ def get_surrounding_buildings(
             with open(cache_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if data.get("type") == "FeatureCollection":
-                    if exclude_geom is not None and not exclude_geom.is_empty:
-                        filtered = []
-                        for feat in data.get("features", []):
-                            try:
-                                poly = shape(feat["geometry"])
-                                if not poly.intersects(exclude_geom):
-                                    filtered.append(feat)
-                            except Exception:
-                                filtered.append(feat)
-                        return {"type": "FeatureCollection", "features": filtered}
-                    return data
+                    cached_features = data.get("features", [])
+                    return {
+                        "type": "FeatureCollection",
+                        "features": _filter_by_exclude_geom(cached_features, exclude_geom),
+                    }
         except Exception:
             pass
 
-    # 2. Вычисление BBox и запрос к OSM API с fallback на Overpass API
-    dlat = radius_m / 111139.0
-    dlon = radius_m / (111139.0 * math.cos(math.radians(center_lat)))
-    min_lon = center_lon - dlon
-    min_lat = center_lat - dlat
-    max_lon = center_lon + dlon
-    max_lat = center_lat + dlat
-
-    url = f"https://api.openstreetmap.org/api/0.6/map?bbox={min_lon:.5f},{min_lat:.5f},{max_lon:.5f},{max_lat:.5f}"
+    # 2. Запрос к OSM API (для малых радиусов) и перебор зеркал Overpass API
     headers = {"User-Agent": "Antigravity3DViewer/1.0 (urban_planning_ai)"}
-
     xml_bytes: bytes | None = None
-    try:
-        resp = requests.get(url, headers=headers, timeout=12)
-        resp.raise_for_status()
-        xml_bytes = resp.content
-    except Exception as e_osm:
-        print(f"[OSM Surroundings] Предупреждение: OSM API 0.6 недоступен ({e_osm}), пробуем Overpass API...")
+
+    if radius_m < 180.0:
+        dlat = radius_m / 111139.0
+        dlon = radius_m / (111139.0 * math.cos(math.radians(center_lat)))
+        min_lon = center_lon - dlon
+        min_lat = center_lat - dlat
+        max_lon = center_lon + dlon
+        max_lat = center_lat + dlat
+        url = f"https://api.openstreetmap.org/api/0.6/map?bbox={min_lon:.5f},{min_lat:.5f},{max_lon:.5f},{max_lat:.5f}"
         try:
-            overpass_url = "https://overpass-api.de/api/interpreter"
-            overpass_query = (
-                f'[out:xml][timeout:15];'
-                f'(way["building"](around:{int(radius_m)},{center_lat},{center_lon});'
-                f'relation["building"](around:{int(radius_m)},{center_lat},{center_lon}););'
-                f'(._;>;);out body;'
+            resp = requests.get(url, headers=headers, timeout=6)
+            resp.raise_for_status()
+            xml_bytes = resp.content
+        except Exception as e_osm:
+            print(f"[OSM Surroundings] Предупреждение: OSM API 0.6 недоступен ({e_osm}), переходим к Overpass API...")
+
+    if xml_bytes is None:
+        overpass_query = (
+            f'[out:xml][timeout:8];'
+            f'(way["building"](around:{int(radius_m)},{center_lat},{center_lon});'
+            f'relation["building"](around:{int(radius_m)},{center_lat},{center_lon}););'
+            f'(._;>;);out body;'
+        )
+        xml_bytes = _fetch_overpass_xml(overpass_query, headers=headers, timeout_s=8, tag="OSM Surroundings")
+
+    if xml_bytes is None and radius_m > 380.0:
+        fallback_r = 380
+        fallback_q = (
+            f'[out:xml][timeout:6];'
+            f'(way["building"](around:{fallback_r},{center_lat},{center_lon});'
+            f'relation["building"](around:{fallback_r},{center_lat},{center_lon}););'
+            f'(._;>;);out body;'
+        )
+        try:
+            resp_fb = requests.post(
+                OVERPASS_MIRRORS[1],
+                data={"data": fallback_q},
+                headers=headers,
+                timeout=6,
             )
-            resp_ov = requests.post(overpass_url, data={"data": overpass_query}, headers=headers, timeout=15)
-            resp_ov.raise_for_status()
-            xml_bytes = resp_ov.content
-        except Exception as e_ov:
-            print(f"[OSM Surroundings] Предупреждение: Overpass API также недоступен ({e_ov}).")
-            return {"type": "FeatureCollection", "features": []}
+            resp_fb.raise_for_status()
+            if b"<osm" in resp_fb.content[:512]:
+                xml_bytes = resp_fb.content
+        except Exception as e_fb:
+            print(f"[OSM Surroundings] Предупреждение: fallback R={fallback_r} недоступен ({e_fb}).")
+
+    if xml_bytes is None:
+        return {"type": "FeatureCollection", "features": []}
 
     try:
-        features = _parse_osm_xml(xml_bytes, center_lat=center_lat, exclude_geom=exclude_geom)
+        # Парсим и кэшируем полный список зданий без exclude_geom, чтобы кэш не зависел от участка
+        features = _parse_osm_xml(xml_bytes, center_lat=center_lat, exclude_geom=None)
     except Exception as e_parse:
         print(f"[OSM Surroundings] Ошибка парсинга OSM XML: {e_parse}")
         return {"type": "FeatureCollection", "features": []}
@@ -362,13 +425,19 @@ def get_surrounding_buildings(
         "features": features,
     }
 
-    # 3. Сохранение в кэш только при успешном ответе
-    try:
-        with open(cache_file, "w", encoding="utf-8") as f:
-            json.dump(fc, f, ensure_ascii=False)
-    except Exception:
-        pass
+    # 3. Сохранение в кэш только при непустом успешном результате
+    if features:
+        try:
+            with open(cache_file, "w", encoding="utf-8") as f:
+                json.dump(fc, f, ensure_ascii=False)
+        except Exception:
+            pass
 
+    if exclude_geom is not None and not exclude_geom.is_empty:
+        return {
+            "type": "FeatureCollection",
+            "features": _filter_by_exclude_geom(features, exclude_geom),
+        }
     return fc
 
 
@@ -432,20 +501,21 @@ def get_surrounding_roads(
         except Exception:
             pass
 
-    overpass_url = "https://overpass-api.de/api/interpreter"
     overpass_query = (
-        f'[out:xml][timeout:12];'
+        f'[out:xml][timeout:8];'
         f'(way["highway"~"motorway|trunk|primary|secondary|tertiary"](around:{int(radius_m)},{center_lat},{center_lon}););'
         f'(._;>;);out body;'
     )
     headers = {"User-Agent": "Antigravity3DViewer/1.0 (urban_planning_ai)"}
 
+    xml_bytes = _fetch_overpass_xml(overpass_query, headers=headers, timeout_s=8, tag="OSM Roads")
+    if xml_bytes is None:
+        return {"type": "FeatureCollection", "features": []}
+
     try:
-        resp = requests.post(overpass_url, data={"data": overpass_query}, headers=headers, timeout=12)
-        resp.raise_for_status()
-        features = _parse_osm_roads_xml(resp.content)
+        features = _parse_osm_roads_xml(xml_bytes)
     except Exception as e:
-        print(f"[OSM Roads] Предупреждение: Не удалось загрузить дороги OSM для [{center_lat:.4f}, {center_lon:.4f}]: {e}")
+        print(f"[OSM Roads] Предупреждение: Не удалось разобрать дороги OSM для [{center_lat:.4f}, {center_lon:.4f}]: {e}")
         return {"type": "FeatureCollection", "features": []}
 
     fc = {

@@ -1045,7 +1045,42 @@ def create_site_from_coordinate_table(
     )
 
     if is_wgs:
-        if 40.0 <= p0[0] <= 85.0 and 19.0 <= p0[1] <= 180.0:
+        # Определяем ориентир (expected_center или центр региона по cad_num / region_hint),
+        # чтобы корректно различать (lat, lon) и (lon, lat), когда оба числа в [40, 85].
+        ref_center: tuple[float, float] | None = None
+        if expected_center and (expected_center[0] != 0.0 or expected_center[1] != 0.0):
+            ref_center = (float(expected_center[0]), float(expected_center[1]))
+        else:
+            cad_reg_wgs: str | None = None
+            if cad_num and ":" in str(cad_num):
+                cad_reg_wgs = str(cad_num).strip().split(":")[0].zfill(2)
+            elif region_hint:
+                clean_rh = str(region_hint).strip()
+                if clean_rh.isdigit():
+                    cad_reg_wgs = clean_rh.zfill(2)
+                else:
+                    for k, (reg_n, _, _, _) in ALL_REGIONS.items():
+                        if k in clean_rh or reg_n.lower() in clean_rh.lower():
+                            cad_reg_wgs = k
+                            break
+            if cad_reg_wgs and cad_reg_wgs in ALL_REGIONS:
+                _, _, r_lat, r_lon = ALL_REGIONS[cad_reg_wgs]
+                ref_center = (r_lat, r_lon)
+
+        if abs(p0[0]) > 85.0:
+            is_lat_lon = False
+        elif abs(p0[1]) > 85.0:
+            is_lat_lon = True
+        elif ref_center is not None:
+            ref_lat, ref_lon = ref_center
+            cos_lat = math.cos(math.radians(ref_lat))
+            dist_lat_lon = (p0[0] - ref_lat) ** 2 + ((p0[1] - ref_lon) * cos_lat) ** 2
+            dist_lon_lat = (p0[1] - ref_lat) ** 2 + ((p0[0] - ref_lon) * cos_lat) ** 2
+            is_lat_lon = dist_lat_lon <= dist_lon_lat
+        else:
+            is_lat_lon = 40.0 <= p0[0] <= 85.0 and 19.0 <= p0[1] <= 180.0
+
+        if is_lat_lon:
             coords_wgs = [(p[1], p[0]) for p in pts]  # [lon, lat]
             center_lat = sum(p[0] for p in pts) / len(pts)
             center_lon = sum(p[1] for p in pts) / len(pts)

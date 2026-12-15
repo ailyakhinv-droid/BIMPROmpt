@@ -9,10 +9,58 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+import re
 
 from shapely.affinity import rotate, scale, translate
 from shapely.geometry import Polygon, box
+
+
+_LAT_TO_CYR_PREFIX = {
+    "SH": "Ш",
+    "YU": "Ю",
+    "M": "М",
+    "C": "С",
+    "B": "Б",
+}
+
+
+@lru_cache(maxsize=1)
+def _discover_bim_section_codes() -> frozenset[str]:
+    """Определить коды секций, для которых в bim-viewer/sections присутствуют IFC-файлы."""
+    codes: set[str] = set()
+    sections_dir = Path(__file__).resolve().parent.parent.parent / "dashboard_studio" / "bim-viewer" / "sections"
+    if not sections_dir.exists():
+        return frozenset()
+
+    for sub in sections_dir.iterdir():
+        if not sub.is_dir():
+            continue
+        ifc_dir = sub / "ifc"
+        has_ifc = ifc_dir.is_dir() and any(ifc_dir.glob("*.ifc"))
+        if not has_ifc:
+            continue
+
+        tep_path = sub / "tep.json"
+        if tep_path.is_file():
+            try:
+                tep_data = json.loads(tep_path.read_text(encoding="utf-8"))
+                raw_code = str(tep_data.get("section_code") or "").strip().upper()
+                if raw_code:
+                    codes.add(raw_code.split("-")[0])
+            except Exception:
+                pass
+
+        folder_base = sub.name.strip().upper().split("-")[0]
+        if folder_base:
+            codes.add(folder_base)
+            for lat, cyr in _LAT_TO_CYR_PREFIX.items():
+                if folder_base.startswith(lat):
+                    codes.add(cyr + folder_base[len(lat):])
+                    break
+
+    return frozenset(codes)
 
 
 @dataclass
@@ -58,6 +106,7 @@ class SectionType:
     commercial_area_ground: float = 0.0
     floor_height: float = 3.15
     ground_floor_height: float = 4.20
+    has_bim: bool | None = None
 
     @classmethod
     def from_json(cls, filepath: str | Path) -> SectionType:
@@ -151,6 +200,24 @@ class SectionType:
     def total_apts_per_floor(self) -> int:
         """Общее количество квартир на одном этаже."""
         return sum(self.apartments_per_floor.values())
+
+    @property
+    def has_bim_model(self) -> bool:
+        """Есть ли у секции привязанная BIM/IFC-модель."""
+        if self.has_bim is not None:
+            return bool(self.has_bim)
+        bim_codes = _discover_bim_section_codes()
+        code = (self.section_code or "").strip().upper()
+        if code and code in bim_codes:
+            return True
+        name_u = (self.name or "").upper()
+        id_u = (self.id or "").upper()
+        for bc in bim_codes:
+            if re.search(rf"(?<![A-ZА-ЯЁ0-9]){re.escape(bc)}(?![A-ZА-ЯЁ0-9])", name_u):
+                return True
+            if bc == "Ш1" and ("SH1" in id_u or "Ш1" in id_u):
+                return True
+        return False
 
     def create_footprint(
         self,
