@@ -760,7 +760,7 @@
                 <circle r="14" fill="#0f172a" stroke="#10b981" stroke-width="1.8" />
                 <text text-anchor="middle" dy="4" fill="#10b981" font-size="11" font-weight="bold">${b.index}</text>
                 <rect x="-32" y="18" width="64" height="18" rx="4" fill="#0f172a" stroke="rgba(255,255,255,0.18)" stroke-width="1" />
-                <text text-anchor="middle" dy="31" fill="#f8fafc" font-size="10" font-family="monospace">${fmtNum2(b.area_ha)} га</text>
+                <text text-anchor="middle" dy="31" fill="#f8fafc" font-size="10" font-family="Onest, sans-serif">${fmtNum2(b.area_ha)} га</text>
               </g>`;
           }
         });
@@ -854,7 +854,7 @@
       <div class="custom-road-item">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-weight:600; font-size:11.5px;">${escapeHtml(r.name || `Улица ${idx + 1}`)} (${fmtNum(calcRoadLength(r.points || []))} м)</span>
-          <button type="button" class="angle-btn btn-del-road" data-idx="${idx}" style="padding:2px 6px; font-size:11px; color:var(--danger);">✕</button>
+          <button type="button" class="angle-btn btn-del-road" data-idx="${idx}" style="padding:2px 6px; font-size:11px; color:var(--danger); display:inline-flex; align-items:center;" aria-label="Удалить улицу"><svg class="bp-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
       </div>
     `).join('');
@@ -1027,11 +1027,15 @@
     startCalcProgress();
     if (el.btnGenerateLayout) {
       el.btnGenerateLayout.disabled = true;
-      el.btnGenerateLayout.textContent = 'Идёт расчёт...';
+      const lbl = el.btnGenerateLayout.querySelector('.bp-btn-label');
+      if (lbl) lbl.textContent = 'Идёт расчёт...';
+      else el.btnGenerateLayout.textContent = 'Идёт расчёт...';
     }
     if (el.btnRecalcStep3) {
       el.btnRecalcStep3.disabled = true;
-      el.btnRecalcStep3.textContent = 'Идёт расчёт...';
+      const lbl = el.btnRecalcStep3.querySelector('.bp-btn-label');
+      if (lbl) lbl.textContent = 'Идёт расчёт...';
+      else el.btnRecalcStep3.textContent = 'Идёт расчёт...';
     }
 
     try {
@@ -1055,11 +1059,15 @@
       state.isGenerating = false;
       if (el.btnGenerateLayout) {
         el.btnGenerateLayout.disabled = false;
-        el.btnGenerateLayout.textContent = '⚡ Рассчитать застройку';
+        const lbl = el.btnGenerateLayout.querySelector('.bp-btn-label');
+        if (lbl) lbl.textContent = 'Рассчитать застройку';
+        else el.btnGenerateLayout.textContent = 'Рассчитать застройку';
       }
       if (el.btnRecalcStep3) {
         el.btnRecalcStep3.disabled = false;
-        el.btnRecalcStep3.textContent = '⚡ Пересчитать';
+        const lbl = el.btnRecalcStep3.querySelector('.bp-btn-label');
+        if (lbl) lbl.textContent = 'Пересчитать';
+        else el.btnRecalcStep3.textContent = 'Пересчитать';
       }
     }
   }
@@ -1425,6 +1433,7 @@
     if (!v3dData) return;
 
     try {
+      el.iframe3d.contentWindow.postMessage({ type: 'SET_THEME', theme: getActiveTheme() }, '*');
       el.iframe3d.contentWindow.postMessage({ type: 'activate' }, '*');
       el.iframe3d.contentWindow.postMessage({ type: 'loadData', data: v3dData, basemap: 'osm' }, '*');
     } catch (_) {}
@@ -1642,7 +1651,7 @@
         if (el.pkkBadge) {
           el.pkkBadge.style.display = 'block';
           el.pkkBadge.style.color = 'var(--success)';
-          el.pkkBadge.textContent = '✓ Границы получены из ПКК';
+          el.pkkBadge.textContent = 'Границы получены из ПКК';
         }
         await apiPreviewSite(true);
       } catch (err) {
@@ -2012,6 +2021,7 @@
     window.addEventListener('message', e => {
       if (!e.data) return;
       if (e.data.type === 'viewer3dReady') {
+        sendThemeTo3d(getActiveTheme());
         sync3dViewer();
       } else if (e.data.type === 'section_click' && e.data.section_id) {
         renderSectionInspector(e.data.section_id);
@@ -2042,8 +2052,48 @@
     });
   }
 
+  // --- THEME (BIMPRO LIGHT / DARK) ---
+  function getActiveTheme() {
+    try {
+      const saved = localStorage.getItem('bimprompt-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch (_) {}
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  }
+
+  function sendThemeTo3d(theme) {
+    if (el.iframe3d && el.iframe3d.contentWindow) {
+      try {
+        el.iframe3d.contentWindow.postMessage({ type: 'SET_THEME', theme }, '*');
+      } catch (_) {}
+    }
+  }
+
+  function applyTheme(theme) {
+    const t = (theme === 'dark') ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    if (t === 'dark') {
+      document.body.classList.remove('light-theme', 'light');
+      document.body.classList.add('dark-theme', 'dark');
+    } else {
+      document.body.classList.remove('dark-theme', 'dark');
+      document.body.classList.add('light-theme', 'light');
+    }
+    try { localStorage.setItem('bimprompt-theme', t); } catch (_) {}
+    sendThemeTo3d(t);
+  }
+
   // --- INIT ---
-  document.documentElement.setAttribute('data-theme', 'light');
+  applyTheme(getActiveTheme());
+  const btnThemeToggle = document.getElementById('btn-theme-toggle');
+  if (btnThemeToggle) {
+    btnThemeToggle.addEventListener('click', () => {
+      applyTheme(getActiveTheme() === 'dark' ? 'light' : 'dark');
+    });
+  }
+  if (el.iframe3d) {
+    el.iframe3d.addEventListener('load', () => sendThemeTo3d(getActiveTheme()));
+  }
   initEmptyState();
   setCanvasView('svg');
   bindEvents();

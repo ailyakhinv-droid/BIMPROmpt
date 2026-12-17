@@ -1,4 +1,39 @@
 
+/* ==========================================================================
+   BIMPRO МПТ — ФИРМЕННЫЕ ШРИФТЫ (DESIGN_SYSTEM_BIMPROMPT.md)
+   ========================================================================== */
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('./fonts/BebasNeue-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('./fonts/Onest-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('./fonts/Onest-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Onest';
+  src: url('./fonts/Onest-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Контейнер верхней панели холста (предотвращает наложение кнопок видов и слоев) */
 .canvas-top-bar {
   position: absolute;
@@ -22,107 +57,183 @@
    Craft standard: Impeccable (Tool-grade precision, Autodesk Forma / TestFit)
    ========================================================================== */
 
-:root {
-  --font-sans: 'Geist', var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+:root,
+[data-theme="light"],
+.light-theme {
+  /* Фирменная палитра BIMPRO */
+  --bp-orange: #E64317;
+  --bp-orange-hover: #C83610;
+  --bp-orange-dark: #931913;
+  --bp-orange-tint: #FFD9CF;
+  --bp-orange-soft: rgba(230, 67, 23, 0.10);
 
-  /* Radix Themes Dark CAD Palette (Slate + Cyan Accent) */
-  /* Tool-Grade CAD Slate Hierarchy (Sharp Layered Contrast) */
-  --bg-app: #070a12;            /* Canvas background - deep obsidian */
-  --bg-panel: #0d1424;          /* Header, left & right panels - dark navy slate */
-  --bg-panel-subtle: #131e36;   /* Elevated cards/tool-sections inside panels */
-  --bg-surface: #1a2744;        /* Button/chip resting surface */
-  --bg-surface-hover: #24375e;  /* Surface hover */
-  --bg-surface-active: #2f477a; /* Surface active */
-  --bg-input: #080d19;          /* Inset/sunken input fields */
+  /* Поверхности (Светлая тема) */
+  --bp-bg-app: #FFFFFF;
+  --bp-bg-panel: #F8F8F8;
+  --bp-bg-card: #FFFFFF;
+  --bp-bg-subtle: #F1F1F1;
+  --bp-bg-canvas: #EDEDED;
 
-  --border-muted: #17223b;      /* Internal subtle dividers */
-  --border-default: #223352;    /* Crisp structural 1px boundaries */
-  --border-strong: #364e7a;     /* Accent & highlighted borders */
+  /* Текст */
+  --bp-text-primary: #1B1B1B;
+  --bp-text-secondary: #525252;
+  --bp-text-muted: #7A7A7A;
 
-  --text-primary: #f8fafc;      /* Crisp high-contrast headings & values */
-  --text-secondary: #9ab1d1;    /* Clear readable labels */
-  --text-muted: #5e769c;        /* Helper hints & placeholders */
-  --text-on-accent: #020617;    /* Inverted text on cyan */
+  /* Границы */
+  --bp-border: #CFCECE;
+  --bp-border-subtle: #E5E5E5;
 
-  --accent: #38bdf8;            /* Electric Sky / Cyan CAD Accent */
-  --accent-hover: #7dd3fc;
-  --accent-muted: rgba(56, 189, 248, 0.14);
-  --accent-border: rgba(56, 189, 248, 0.40);
+  /* Статусы нормативных проверок */
+  --bp-ok: #16A34A;
+  --bp-ok-bg: rgba(22, 163, 74, 0.10);
+  --bp-warn: #D97706;
+  --bp-warn-bg: rgba(217, 119, 6, 0.12);
+  --bp-err: #DC2626;
+  --bp-err-bg: rgba(220, 38, 38, 0.10);
 
-  --success: #34d399;
-  --success-bg: rgba(52, 211, 153, 0.12);
-  --success-border: rgba(52, 211, 153, 0.35);
+  /* Типографика и геометрия */
+  --font-header: 'Bebas Neue', 'Onest', sans-serif;
+  --font-body: 'Onest', sans-serif;
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-body);
+  --default-font-family: var(--font-body);
+  --heading-font-family: var(--font-header);
+  --strong-font-family: var(--font-body);
+  --code-font-family: var(--font-body);
+  --em-font-family: var(--font-body);
+  --quote-font-family: var(--font-body);
 
-  --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.12);
-  --warning-border: rgba(251, 191, 36, 0.35);
+  --bp-radius-sm: 4px;
+  --bp-radius-md: 6px;
+  --bp-radius-lg: 8px;
+  --bp-shadow-float: 0 4px 16px rgba(27, 27, 27, 0.10);
 
-  --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.12);
-  --danger-border: rgba(248, 113, 113, 0.35);
+  /* Совместимость с существующими переменными интерфейса */
+  --bg-app: var(--bp-bg-canvas);
+  --bg-panel: var(--bp-bg-panel);
+  --bg-panel-subtle: var(--bp-bg-card);
+  --bg-surface: var(--bp-bg-subtle);
+  --bg-surface-hover: #E8E8E8;
+  --bg-surface-active: #DFDFDF;
+  --bg-input: var(--bp-bg-app);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --border-muted: var(--bp-border-subtle);
+  --border-default: var(--bp-border);
+  --border-strong: #B8B7B7;
+
+  --text-primary: var(--bp-text-primary);
+  --text-secondary: var(--bp-text-secondary);
+  --text-muted: var(--bp-text-muted);
+  --text-on-accent: #FFFFFF;
+
+  --accent: var(--bp-orange);
+  --accent-hover: var(--bp-orange-hover);
+  --accent-muted: var(--bp-orange-soft);
+  --accent-border: rgba(230, 67, 23, 0.40);
+
+  --success: var(--bp-ok);
+  --success-bg: var(--bp-ok-bg);
+  --success-border: rgba(22, 163, 74, 0.28);
+
+  --warning: var(--bp-warn);
+  --warning-bg: var(--bp-warn-bg);
+  --warning-border: rgba(217, 119, 6, 0.30);
+
+  --danger: var(--bp-err);
+  --danger-bg: var(--bp-err-bg);
+  --danger-border: rgba(220, 38, 38, 0.28);
+
+  --radius-sm: var(--bp-radius-sm);
+  --radius-md: var(--bp-radius-md);
+  --radius-lg: var(--bp-radius-lg);
   --radius-pill: 18px;
 
-  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.40), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --bg-canvas-overlay: rgba(13, 20, 36, 0.94);
-  --shadow-canvas-overlay: 0 6px 20px rgba(0, 0, 0, 0.50), 0 0 0 1px #223352;
-  --bg-canvas-empty: radial-gradient(circle at center, #111a2e 0%, #070a12 100%);
-  --bg-empty-card: rgba(13, 20, 36, 0.96);
+  --card-shadow: var(--bp-shadow-float);
+  --bg-canvas-overlay: rgba(255, 255, 255, 0.95);
+  --shadow-canvas-overlay: 0 4px 16px rgba(27, 27, 27, 0.10);
+  --bg-canvas-empty: radial-gradient(circle at center, #FFFFFF 0%, #E7E7E7 100%);
+  --bg-empty-card: var(--bp-bg-card);
 
-  --header-height: 48px;
+  --header-height: 56px;
   --sidebar-width: 360px;
   --right-panel-width: 340px;
 }
 
-/* ==========================================================================
-   RADIX THEMES LIGHT BLUEPRINT PALETTE (Slate Paper + High Contrast Ink)
-   ========================================================================== */
-:root[data-theme="light"],
-[data-theme="light"],
-.light-theme {
-  --bg-app: var(--gray-2, #f5f5f5);              /* Canvas */
-  --bg-panel: var(--color-panel-solid, #ffffff);  /* Paper */
-  --bg-panel-subtle: var(--gray-1, #fafafa);     /* Surface Alt */
-  --bg-surface: var(--color-panel-solid, #ffffff);
-  --bg-surface-hover: var(--gray-3, #f5f5f5);
-  --bg-surface-active: var(--gray-4, #ebebeb);
-  --bg-input: var(--gray-1, #fafafa);
+:root[data-theme="dark"],
+[data-theme="dark"],
+.dark-theme {
+  /* Фирменная палитра BIMPRO (Тёмная тема — технологический чёрный #1B1B1B) */
+  --bp-orange: #E64317;
+  --bp-orange-hover: #F05429;
+  --bp-orange-dark: #FFD9CF;
+  --bp-orange-tint: rgba(230, 67, 23, 0.22);
+  --bp-orange-soft: rgba(230, 67, 23, 0.16);
 
-  --border-muted: var(--gray-4, #f0f0f0);
-  --border-default: var(--gray-6, #e5e5e5);      /* Hairline */
-  --border-strong: var(--gray-7, #d4d4d4);
+  /* Поверхности */
+  --bp-bg-app: #141414;
+  --bp-bg-panel: #1B1B1B;
+  --bp-bg-card: #222222;
+  --bp-bg-subtle: #2A2A2A;
+  --bp-bg-canvas: #121212;
 
-  --text-primary: var(--gray-12, #0a0a0a);        /* Ink */
-  --text-secondary: var(--gray-11, #525252);
-  --text-muted: var(--gray-10, #737373);          /* Mid Gray */
-  --text-on-accent: var(--accent-contrast, #ffffff);
+  /* Текст */
+  --bp-text-primary: #FFFFFF;
+  --bp-text-secondary: #CFCECE;
+  --bp-text-muted: #8E8E93;
 
-  --accent: var(--accent-9, #171717);
-  --accent-hover: var(--accent-10, #0a0a0a);
-  --accent-muted: var(--accent-a3, rgba(23, 23, 23, 0.05));
-  --accent-border: var(--accent-a6, rgba(23, 23, 23, 0.18));
+  /* Границы */
+  --bp-border: #333333;
+  --bp-border-subtle: #292929;
 
-  --success: var(--green-9, #16a34a);
-  --success-bg: var(--green-a3, rgba(22, 163, 74, 0.08));
-  --success-border: var(--green-a6, rgba(22, 163, 74, 0.25));
+  /* Статусы */
+  --bp-ok: #22C55E;
+  --bp-ok-bg: rgba(34, 197, 94, 0.15);
+  --bp-warn: #F59E0B;
+  --bp-warn-bg: rgba(245, 158, 11, 0.15);
+  --bp-err: #EF4444;
+  --bp-err-bg: rgba(239, 68, 68, 0.15);
 
-  --warning: var(--amber-9, #d97706);
-  --warning-bg: var(--amber-a3, rgba(217, 119, 6, 0.08));
-  --warning-border: var(--amber-a6, rgba(217, 119, 6, 0.25));
+  --bp-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.45);
 
-  --danger: var(--ruby-9, #e7000b);
-  --danger-bg: var(--ruby-a3, rgba(231, 0, 11, 0.08));
-  --danger-border: var(--ruby-a6, rgba(231, 0, 11, 0.25));
+  --bg-app: var(--bp-bg-canvas);
+  --bg-panel: var(--bp-bg-panel);
+  --bg-panel-subtle: var(--bp-bg-card);
+  --bg-surface: var(--bp-bg-subtle);
+  --bg-surface-hover: #323232;
+  --bg-surface-active: #3A3A3A;
+  --bg-input: var(--bp-bg-app);
 
-  --card-shadow: var(--shadow-2, 0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(0, 0, 0, 0.08));
-  --bg-canvas-overlay: var(--color-panel-translucent, rgba(255, 255, 255, 0.94));
-  --shadow-canvas-overlay: var(--shadow-3, 0 4px 16px rgba(0, 0, 0, 0.08));
-  --bg-canvas-empty: radial-gradient(circle at center, #ffffff 0%, var(--gray-2, #ebebeb) 100%);
-  --bg-empty-card: var(--color-panel-solid, #ffffff);
+  --border-muted: var(--bp-border-subtle);
+  --border-default: var(--bp-border);
+  --border-strong: #454545;
+
+  --text-primary: var(--bp-text-primary);
+  --text-secondary: var(--bp-text-secondary);
+  --text-muted: var(--bp-text-muted);
+  --text-on-accent: #FFFFFF;
+
+  --accent: var(--bp-orange);
+  --accent-hover: var(--bp-orange-hover);
+  --accent-muted: var(--bp-orange-soft);
+  --accent-border: rgba(230, 67, 23, 0.45);
+
+  --success: var(--bp-ok);
+  --success-bg: var(--bp-ok-bg);
+  --success-border: rgba(34, 197, 94, 0.35);
+
+  --warning: var(--bp-warn);
+  --warning-bg: var(--bp-warn-bg);
+  --warning-border: rgba(245, 158, 11, 0.35);
+
+  --danger: var(--bp-err);
+  --danger-bg: var(--bp-err-bg);
+  --danger-border: rgba(239, 68, 68, 0.35);
+
+  --card-shadow: var(--bp-shadow-float);
+  --bg-canvas-overlay: rgba(27, 27, 27, 0.94);
+  --shadow-canvas-overlay: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--bp-border);
+  --bg-canvas-empty: radial-gradient(circle at center, #1F1F1F 0%, #121212 100%);
+  --bg-empty-card: var(--bp-bg-card);
 }
 
 *, *::before, *::after {
@@ -131,16 +242,19 @@
   padding: 0;
 }
 
-html, body {
+html, body, .radix-themes {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea {
+  font-family: var(--font-body);
 }
 
 .num, .val-tag, .stat-value {
@@ -2961,4 +3075,620 @@ body .entry-stepper input.entry-width-input {
 
 .svg-building-popover-bim-btn:hover {
   background: #1d4ed8;
+}
+
+/* ==========================================================================
+   BIMPRO МПТ — ФИРМЕННЫЙ РЕСКИН ПО DESIGN_SYSTEM_BIMPROMPT.md
+   ========================================================================== */
+.bp-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* Шапка 56px */
+.studio-header {
+  height: 56px;
+  background-color: var(--bp-bg-app);
+  border-bottom: 1px solid var(--bp-border);
+  padding: 0 20px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  border-radius: var(--bp-radius-md);
+  border: 1px solid var(--bp-border);
+  background: var(--bp-bg-card);
+  color: var(--bp-text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.theme-toggle-btn:hover {
+  border-color: var(--bp-orange);
+  color: var(--bp-orange);
+}
+[data-theme="dark"] .theme-icon-sun { display: block; }
+[data-theme="dark"] .theme-icon-moon { display: none; }
+:root .theme-icon-sun,
+[data-theme="light"] .theme-icon-sun { display: none; }
+:root .theme-icon-moon,
+[data-theme="light"] .theme-icon-moon { display: block; }
+
+/* Фирменный логотип направления МПТ (Раздел 2) */
+.bp-brand {
+  display: inline-flex;
+  flex-direction: column;
+  width: max-content;
+  text-decoration: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.bp-brand__lockup {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  padding-top: 10px;
+}
+
+.bp-brand__logo,
+.bp-brand__img {
+  display: block;
+  height: 38px;
+  width: auto;
+}
+
+.bp-brand__logo--dark { display: none; }
+[data-theme="dark"] .bp-brand__logo--light { display: none; }
+[data-theme="dark"] .bp-brand__logo--dark { display: block; }
+
+.bp-brand__direction {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-family: var(--font-header);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 0.85;
+  letter-spacing: 0.04em;
+  color: var(--bp-orange);
+  text-transform: uppercase;
+}
+
+.bp-brand__tagline {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 5.18px;
+  line-height: 1;
+  letter-spacing: 0.012em;
+  color: var(--bp-text-muted);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.parcel-badge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--bp-bg-subtle);
+  color: var(--bp-text-secondary);
+  border: 1px solid var(--bp-border);
+  border-radius: var(--bp-radius-sm);
+  padding: 3px 9px;
+}
+
+/* Деликатный степпер в шапке */
+.stepper-container {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.stepper-arrow {
+  font-size: 11px;
+  color: var(--bp-text-muted);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.stepper-step {
+  position: relative;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  border-bottom: 2px solid transparent;
+  color: var(--bp-text-muted);
+  transition: color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.stepper-step:hover {
+  color: var(--bp-text-primary);
+}
+.stepper-step .stepper-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--bp-border);
+  background: transparent;
+  color: var(--bp-text-muted);
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.stepper-step.active {
+  color: var(--bp-text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--bp-orange);
+  opacity: 1 !important;
+}
+.stepper-step.active .stepper-circle {
+  background: var(--bp-orange-soft);
+  border-color: var(--bp-orange);
+  color: var(--bp-orange);
+}
+.stepper-step.done,
+.stepper-step.completed {
+  color: var(--bp-text-secondary);
+  opacity: 1 !important;
+}
+.stepper-step.done .stepper-circle,
+.stepper-step.completed .stepper-circle {
+  background: var(--bp-ok-bg);
+  border-color: var(--bp-ok);
+  color: var(--bp-ok);
+}
+
+/* Боковые панели и заголовки (Bebas Neue 20px) */
+.left-panel,
+.right-panel {
+  background-color: var(--bp-bg-panel);
+  border-color: var(--bp-border);
+}
+
+.panel-hero-title,
+.right-panel-title {
+  font-family: var(--font-header);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 0.95;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bp-text-primary);
+}
+
+.panel-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-section-title,
+.form-label,
+.section-header {
+  font-family: var(--font-body);
+  font-weight: 500;
+  color: var(--bp-text-secondary);
+}
+
+.kpi-value,
+.stat-value {
+  font-family: var(--font-header);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* Слайдеры */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bp-border);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bp-orange);
+  border: 2px solid var(--bp-bg-card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bp-orange);
+  border: 2px solid var(--bp-bg-card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+/* Главные CTA-кнопки */
+#btn-lock-site,
+#btn-generate-layout,
+#btn-recalc-step3 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  border-radius: var(--bp-radius-md);
+  background: var(--bp-orange) !important;
+  border: 1px solid var(--bp-orange) !important;
+  color: #FFFFFF !important;
+  font-family: var(--font-header);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 0.95;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+}
+#btn-lock-site:hover:not(:disabled),
+#btn-generate-layout:hover:not(:disabled),
+#btn-recalc-step3:hover:not(:disabled) {
+  background: var(--bp-orange-hover) !important;
+  border-color: var(--bp-orange-hover) !important;
+}
+#btn-lock-site:disabled,
+#btn-generate-layout:disabled,
+#btn-recalc-step3:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.floating-recalc-btn {
+  background: var(--bp-orange) !important;
+  color: #FFFFFF !important;
+  border-color: var(--bp-orange-hover) !important;
+  font-family: var(--font-header);
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.svg-building-popover {
+  background: var(--bp-bg-card);
+  border: 1px solid var(--bp-border);
+  box-shadow: var(--bp-shadow-float);
+  color: var(--bp-text-primary);
+}
+.svg-building-popover-bim-btn {
+  background: var(--bp-orange);
+  color: #FFFFFF;
+}
+.svg-building-popover-bim-btn:hover {
+  background: var(--bp-orange-hover);
+}
+
+/* Оверлей расчёта с фирменными паттернами (Раздел 5.3) */
+.canvas-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  z-index: 60;
+}
+.canvas-loading-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('./assets/pattern_flat_gray.svg');
+  background-repeat: repeat;
+  background-size: 420px auto;
+  opacity: 0.14;
+  pointer-events: none;
+}
+[data-theme="dark"] .canvas-loading-overlay {
+  background: rgba(20, 20, 20, 0.90);
+}
+[data-theme="dark"] .canvas-loading-overlay::before {
+  background-image: url('./assets/pattern_iso_dark.svg');
+  opacity: 0.18;
+}
+.calc-progress-modal {
+  position: relative;
+  z-index: 1;
+  background: var(--bp-bg-card);
+  border: 1px solid var(--bp-border);
+  border-radius: var(--bp-radius-lg);
+  box-shadow: var(--bp-shadow-float);
+  padding: 20px 22px;
+  color: var(--bp-text-primary);
+}
+[data-theme="light"] .calc-progress-badge,
+body.light-theme .calc-progress-badge,
+.calc-progress-badge {
+  font-family: var(--font-header);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--bp-orange) !important;
+  background: var(--bp-orange-soft) !important;
+  border-color: rgba(230, 67, 23, 0.28) !important;
+  padding: 2px 10px;
+  border-radius: var(--bp-radius-sm);
+}
+.calc-progress-track {
+  background: var(--bp-bg-subtle);
+  border: 1px solid var(--bp-border-subtle);
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.calc-progress-fill {
+  background: var(--bp-orange) !important;
+  height: 100%;
+  transition: width 0.25s ease;
+}
+
+/* Модальные окна и таблицы */
+.modal-box {
+  background: var(--bp-bg-card);
+  border: 1px solid var(--bp-border);
+  border-radius: var(--bp-radius-lg);
+  box-shadow: var(--bp-shadow-float);
+  color: var(--bp-text-primary);
+}
+.modal-header {
+  background: var(--bp-bg-panel);
+  border-bottom: 1px solid var(--bp-border);
+}
+.modal-footer {
+  background: var(--bp-bg-panel);
+  border-top: 1px solid var(--bp-border);
+}
+#modal-sections-title,
+#modal-bim-title {
+  font-family: var(--font-header);
+  font-size: 20px !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.angle-btn.active,
+.mode-btn.active,
+.basemap-pill-btn.active,
+.layer-pill-btn.active,
+.canvas-tab-btn.active {
+  border-color: var(--bp-orange);
+  color: var(--bp-orange);
+  background: var(--bp-orange-soft);
+}
+.btn-export-html-cta {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: center;
+  background: var(--bp-orange) !important;
+  color: #FFFFFF !important;
+  border-color: var(--bp-orange) !important;
+}
+.btn-export-html-cta:hover {
+  background: var(--bp-orange-hover) !important;
+}
+
+/* Переключатель 3 вариантов в 3D-сцене */
+.dock-scenarios-container {
+  background: var(--bp-bg-card) !important;
+  border: 1px solid var(--bp-border) !important;
+  box-shadow: var(--bp-shadow-float) !important;
+  border-radius: var(--bp-radius-lg) !important;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.dock-scenarios-buttons,
+#dock-scenario-buttons {
+  display: flex;
+  flex-wrap: wrap !important;
+  justify-content: center;
+  gap: 4px;
+}
+.dock-scenarios-label {
+  color: var(--bp-text-muted) !important;
+  font-family: var(--font-header);
+  font-size: 13px !important;
+  letter-spacing: 0.05em;
+}
+.dock-scenario-btn {
+  color: var(--bp-text-secondary) !important;
+  border-color: var(--bp-border) !important;
+  background: var(--bp-bg-panel) !important;
+}
+.dock-scenario-btn.active {
+  background: var(--bp-orange) !important;
+  border-color: var(--bp-orange) !important;
+  color: #FFFFFF !important;
+}
+
+/* Контраст кнопок в тёмной теме и ширина таблицы секций без обрезки BIM-кнопки */
+[data-theme="dark"] .canvas-tab-btn,
+[data-theme="dark"] .angle-btn {
+  color: var(--bp-text-secondary) !important;
+}
+[data-theme="dark"] .canvas-tab-btn.active,
+[data-theme="dark"] .angle-btn.active {
+  color: var(--bp-orange) !important;
+}
+#modal-sections-table .modal-box {
+  max-width: 980px;
+  width: 94vw;
+}
+#modal-sections-table .sections-lib-table th,
+#modal-sections-table .sections-lib-table td {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.mode-segmented-control .mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  font-family: var(--font-body);
+}
+
+/* ==========================================================================
+   АДАПТИВНОСТЬ ПРИ СЖАТИИ ОКНА БРАУЗЕРА
+   ========================================================================== */
+.center-canvas {
+  min-width: 0;
+}
+.empty-state-card {
+  max-width: calc(100% - 24px);
+}
+
+.canvas-basemap-bar {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+@media (max-width: 1366px) {
+  .canvas-status-bar {
+    bottom: 8px;
+    left: 10px;
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 10.5px;
+    max-width: calc(100% - 20px);
+  }
+  #compass-north {
+    display: none;
+  }
+  .canvas-basemap-bar {
+    gap: 3px;
+    padding: 3px 6px;
+  }
+  .basemap-pill-btn {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .basemap-opacity-slider {
+    width: 46px !important;
+  }
+  .dock-scenario-btn {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+  }
+}
+
+@media (max-width: 1320px) {
+  :root {
+    --sidebar-width: 310px;
+    --right-panel-width: 300px;
+  }
+  .stepper-step {
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .parcel-badge {
+    display: none;
+  }
+}
+@media (max-width: 1180px) and (min-width: 1025px) {
+  .canvas-status-bar {
+    max-width: calc(100% - 60px);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1024px) {
+  html, body, .radix-themes {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .studio-app {
+    height: auto;
+    min-height: 100vh;
+  }
+  .studio-header {
+    height: auto;
+    min-height: 52px;
+    padding: 6px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stepper-container {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    border-top: 1px solid var(--bp-border-subtle);
+    padding-top: 2px;
+  }
+  .stepper-step {
+    height: 36px;
+  }
+  .studio-workspace {
+    height: auto;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .center-canvas {
+    order: -1;
+    width: 100%;
+    flex: none;
+    height: 54vh;
+    min-height: 400px;
+    border-bottom: 1px solid var(--bp-border);
+  }
+  .left-panel,
+  .right-panel {
+    width: 50%;
+    min-width: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .panel-scroll-content,
+  .right-panel-content {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 720px) {
+  .left-panel,
+  .right-panel {
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid var(--bp-border);
+  }
+  .stepper-arrow {
+    display: none;
+  }
 }

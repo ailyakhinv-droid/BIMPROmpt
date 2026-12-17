@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 import html
 from pathlib import Path
 from typing import Any
@@ -385,54 +386,60 @@ def _build_apartments_section(breakdown: dict[str, Any], buildings_count: int) -
         )
     bars.append("</svg>")
 
-    b_cnt = max(1, buildings_count)
-    small_cnt = sum(cnt for k, _, cnt, _ in rows if k in ("studio", "1k"))
-    family_cnt = total - small_cnt
-
     t_rows = []
     for key, label, cnt, color in rows:
         pct = (cnt / total) * 100.0
-        avg_b = cnt / b_cnt
-        seg_label = "Малогабаритные (Ст+1к)" if key in ("studio", "1k") else "Семейные (2к–4к+)"
         t_rows.append(
             f'<tr>'
             f'<td><span class="swatch" style="background:{color}; vertical-align:middle; margin-right:6px;"></span>{_esc(label)}</td>'
             f'<td><strong>{_fmt_int(cnt)}</strong></td>'
             f'<td>{pct:.1f}%</td>'
-            f'<td>{avg_b:.1f}</td>'
-            f'<td class="muted">{seg_label}</td>'
             f'</tr>'
         )
 
     table_html = (
         '<table class="data-table" style="margin-top:10px;">'
-        '<thead><tr><th>Тип</th><th>Кол-во, шт.</th><th>Доля, %</th><th>Ср. на корпус</th><th>Сегмент</th></tr></thead>'
+        '<thead><tr><th>Тип</th><th>Кол-во, шт.</th><th>Доля, %</th></tr></thead>'
         f'<tbody>{"".join(t_rows)}</tbody>'
         '<tfoot><tr class="total-row">'
-        f'<th>Итого</th><th>{_fmt_int(total)}</th><th>100.0%</th><th>{total / b_cnt:.1f}</th>'
-        f'<th>Ст+1к: {(small_cnt / total) * 100:.1f}% · 2к–4к+: {(family_cnt / total) * 100:.1f}%</th>'
+        f'<th>Итого</th><th>{_fmt_int(total)}</th><th>100.0%</th>'
         '</tr></tfoot>'
         '</table>'
     )
     return "\n".join(bars) + table_html
 
 
+def _actual_floors_str(variant: dict[str, Any]) -> str:
+    """Фактический диапазон этажности по построенным корпусам/секциям."""
+    floors_vals: list[int] = []
+    for b in variant.get("buildings") or []:
+        for k in ("min_floors", "max_floors", "floors"):
+            val = b.get(k)
+            if isinstance(val, (int, float)) and val > 0:
+                floors_vals.append(int(val))
+    if not floors_vals:
+        for s in variant.get("sections") or []:
+            val = s.get("floors")
+            if isinstance(val, (int, float)) and val > 0:
+                floors_vals.append(int(val))
+    if floors_vals:
+        lo, hi = min(floors_vals), max(floors_vals)
+        return f"{lo}–{hi} эт." if lo != hi else f"{hi} эт."
+    fallback = variant.get("floors")
+    return f"{_esc(fallback)} эт." if fallback else "—"
+
+
 def _build_tep_percentages_table(variant: dict[str, Any]) -> str:
     tep = variant.get("tep") or {}
     norm_checks = variant.get("norm_checks") or {}
+    balance_shares = variant.get("balance_shares") or {}
     site_area = float(variant.get("site_area_sqm") or 0.0)
     site_ha = float(variant.get("site_area_ha") or (site_area / 10000.0 if site_area > 0 else 0.0))
-    buildable = float(variant.get("buildable_area_sqm") or 0.0)
     gfa = float(tep.get("gfa") or 0.0)
     res_area = float(tep.get("residential_area") or 0.0)
     comm_area = float(tep.get("commercial_area") or 0.0)
-    non_sell_area = max(0.0, gfa - res_area - comm_area)
     bldg_area = float(tep.get("building_area") or 0.0)
-    green_area = float(tep.get("green_area") or 0.0)
-    eff_green_ratio = tep.get("effective_green_ratio")
-    playgrounds = float(tep.get("playgrounds_total") or 0.0)
     apts = float(tep.get("apartments_total") or 0.0)
-    pop = float(tep.get("population") or 0.0)
 
     bcr_chk = norm_checks.get("bcr") or {}
     far_chk = norm_checks.get("far") or {}
@@ -440,12 +447,24 @@ def _build_tep_percentages_table(variant: dict[str, Any]) -> str:
 
     bcr_pct = float(tep.get("bcr") or 0.0) * 100.0
     bcr_lim = float(bcr_chk.get("limit")) * 100.0 if bcr_chk.get("limit") is not None else None
-    eff_green_pct = float(eff_green_ratio) * 100.0 if eff_green_ratio is not None else None
+    far_lim = far_chk.get("limit")
+    far_norm_str = (
+        f"≤ {_fmt_float(far_lim, 2)} {_badge(far_chk.get('ok'), 'Норма', 'Превышение')}"
+        if far_lim is not None and float(far_lim) < 99.0
+        else "—"
+    )
+
+    bal_green_pct = balance_shares.get("Озеленение")
+    if bal_green_pct is not None and site_area > 0:
+        green_pct_val = float(bal_green_pct)
+        green_area_val = site_area * green_pct_val / 100.0
+    else:
+        green_area_val = float(tep.get("green_area") or 0.0)
+        green_pct_val = (green_area_val / site_area * 100.0) if site_area > 0 else 0.0
     green_lim = float(green_chk.get("limit")) * 100.0 if green_chk.get("limit") is not None else None
+    green_ok = (green_pct_val >= green_lim) if green_lim is not None else green_chk.get("ok")
 
     rows = [
-        ("Площадь участка", f"{_fmt_int(site_area)} м² ({_fmt_float(site_ha, 2)} га)", "100.0%", "—"),
-        ("Допустимое пятно застройки", f"{_fmt_int(buildable)} м²", _pct_str(buildable, site_area), "—"),
         (
             "Площадь застройки (Кз)",
             f"{_fmt_int(bldg_area)} м²",
@@ -456,25 +475,29 @@ def _build_tep_percentages_table(variant: dict[str, Any]) -> str:
             "Плотность застройки (КИТ / FAR)",
             f"{_fmt_float(tep.get('far'), 2)}",
             f"{_fmt_float(gfa / site_ha / 1000.0 if site_ha > 0 else None, 1)} тыс. м²/га",
-            f"≤ {_fmt_float(far_chk.get('limit'), 2)} {_badge(far_chk.get('ok'), 'Норма', 'Превышение')}" if far_chk.get("limit") is not None else "—",
+            far_norm_str,
         ),
-        ("Общая площадь (GFA)", f"{_fmt_int(gfa)} м²", "100.0%", "—"),
-        ("Жилая площадь", f"{_fmt_int(res_area)} м²", f"{_pct_str(res_area, gfa)} от GFA", "—"),
-        ("Коммерческая площадь", f"{_fmt_int(comm_area)} м²", f"{_pct_str(comm_area, gfa)} от GFA", "—"),
-        ("МОП и технические площади", f"{_fmt_int(non_sell_area)} м²", f"{_pct_str(non_sell_area, gfa)} от GFA", "—"),
-        ("Выход продаваемой площади (жильё+комм.)", f"{_fmt_int(res_area + comm_area)} м²", f"{_pct_str(res_area + comm_area, gfa)} от GFA", "—"),
+        ("Общая площадь зданий (GFA)", f"{_fmt_int(gfa)} м²", "100.0%", "—"),
+        ("Жилая площадь (продаваемая)", f"{_fmt_int(res_area)} м²", f"{_pct_str(res_area, gfa)} от GFA", "—"),
+        ("Коммерческая площадь (1-е этажи)", f"{_fmt_int(comm_area)} м²", f"{_pct_str(comm_area, gfa)} от GFA", "—"),
+        ("Продаваемая площадь (жильё + комм.)", f"{_fmt_int(res_area + comm_area)} м²", f"{_pct_str(res_area + comm_area, gfa)} от GFA", "—"),
         (
-            "Озеленение (факт / эффективное)",
-            f"{_fmt_int(green_area)} м²",
-            f"{_pct_str(green_area, site_area)} / {f'{eff_green_pct:.1f}%' if eff_green_pct is not None else '—'}",
-            f"≥ {green_lim:.1f}% {_badge(green_chk.get('ok'), 'Норма', 'Дефицит')}" if green_lim is not None else "—",
+            "Коэффициент продаваемой площади к общей",
+            f"{_fmt_float((res_area + comm_area) / gfa if gfa > 0 else None, 2)}",
+            f"{_pct_str(res_area + comm_area, gfa)}",
+            "—",
         ),
-        ("Дворовые площадки", f"{_fmt_int(playgrounds)} м²", f"{_pct_str(playgrounds, site_area)} от участка", "—"),
         (
-            "Средняя площадь квартиры / Жилобеспеч.",
+            "Озеленение",
+            f"{_fmt_int(green_area_val)} м²",
+            f"{green_pct_val:.1f}%",
+            f"≥ {green_lim:.1f}% {_badge(green_ok, 'Норма', 'Дефицит')}" if green_lim is not None else "—",
+        ),
+        (
+            "Средняя площадь квартиры",
             f"{_fmt_float(res_area / apts if apts > 0 else None, 1)} м²/кв.",
-            f"{_fmt_float(res_area / pop if pop > 0 else None, 1)} м²/чел.",
-            f"{_fmt_int(pop / site_ha if site_ha > 0 else 0)} чел./га",
+            "—",
+            "—",
         ),
     ]
 
@@ -519,7 +542,10 @@ def _build_comparison_table(variants: list[dict[str, Any]], active_id: str | Non
     def _far_cell(v: dict[str, Any]) -> str:
         tep = v.get("tep") or {}
         chk = (v.get("norm_checks") or {}).get("far") or {}
-        return f"{_fmt_float(tep.get('far'), 2)} {_badge(chk.get('ok'), 'Норма', 'Превышение')}"
+        lim = chk.get("limit")
+        if lim is not None and float(lim) < 99.0:
+            return f"{_fmt_float(tep.get('far'), 2)} {_badge(chk.get('ok'), 'Норма', 'Превышение')}"
+        return f"{_fmt_float(tep.get('far'), 2)}"
 
     def _insol_cell(v: dict[str, Any]) -> str:
         ins = v.get("insolation") or {}
@@ -531,39 +557,14 @@ def _build_comparison_table(variants: list[dict[str, Any]], active_id: str | Non
         ok = ins.get("sanpin_compliant") if "sanpin_compliant" in ins else chk.get("ok")
         return f"{rate_str} {_badge(ok, 'Норма', 'Дефицит')}"
 
-    def _green_cell(v: dict[str, Any]) -> str:
-        tep = v.get("tep") or {}
-        chk = (v.get("norm_checks") or {}).get("green_ratio") or {}
-        area = tep.get("green_area")
-        ratio = tep.get("effective_green_ratio")
-        ratio_str = f" ({float(ratio) * 100:.1f}%)" if ratio is not None else ""
-        return f"{_fmt_int(area)} м²{ratio_str} {_badge(chk.get('ok'), 'Норма', 'Дефицит')}"
-
-    def _gfa_split_cell(v: dict[str, Any]) -> str:
-        tep = v.get("tep") or {}
-        gfa = tep.get("gfa") or 0
-        res = tep.get("residential_area") or 0
-        com = tep.get("commercial_area") or 0
-        return f"{_pct_str(res, gfa)} / {_pct_str(com, gfa)}"
-
-    def _sellable_yield_cell(v: dict[str, Any]) -> str:
-        tep = v.get("tep") or {}
-        gfa = tep.get("gfa") or 0
-        res = float(tep.get("residential_area") or 0)
-        com = float(tep.get("commercial_area") or 0)
-        return _pct_str(res + com, gfa)
-
     rows_html = [
-        _row("Этажность", lambda v: f"{_esc(v.get('floors'))} эт."),
+        _row("Этажность (факт)", _actual_floors_str),
         _row("Кз (% застройки)", _bcr_cell),
         _row("КИТ (FAR)", _far_cell),
-        _row("Инсоляция (СанПиН)", _insol_cell),
-        _row("Озеленение", _green_cell),
         _row("Общая площадь (GFA)", lambda v: f"{_fmt_int((v.get('tep') or {}).get('gfa'))} м²"),
         _row("Жилая / Коммерч. (м²)", lambda v: f"{_fmt_int((v.get('tep') or {}).get('residential_area'))} / {_fmt_int((v.get('tep') or {}).get('commercial_area'))}"),
-        _row("Жилая / Коммерч. (% GFA)", _gfa_split_cell),
-        _row("Выход продаваемой (%)", _sellable_yield_cell),
-        _row("Квартиры / Население", lambda v: f"{_fmt_int((v.get('tep') or {}).get('apartments_total'))} кв. / {_fmt_int((v.get('tep') or {}).get('population'))} чел."),
+        _row("Квартиры", lambda v: f"{_fmt_int((v.get('tep') or {}).get('apartments_total'))} кв."),
+        _row("Инсоляция (СанПиН)", _insol_cell),
     ]
 
     return (
@@ -687,8 +688,9 @@ def _build_buildings_table(variant: dict[str, Any]) -> str:
         )
 
     sec_table = (
-        '<h3 style="margin:18px 0 8px; font-size:14px;">Посекционная детализация (Ст/1к/2к/3к/4к+)</h3>'
-        '<table class="data-table compact-table">'
+        '<details class="sec-details">'
+        f'<summary>Посекционная детализация ({len(sections)} секц., Ст/1к/2к/3к/4к+) — нажмите, чтобы развернуть</summary>'
+        '<table class="data-table compact-table" style="margin-top:10px;">'
         '<thead><tr>'
         '<th>Секция</th><th>Тип</th><th>Категория</th><th>Габариты</th>'
         '<th>Этажи / Высота</th><th>Лифты</th><th>1-й эт.</th>'
@@ -696,6 +698,7 @@ def _build_buildings_table(variant: dict[str, Any]) -> str:
         '</tr></thead>'
         f'<tbody>{"".join(sec_rows)}</tbody>'
         '</table>'
+        '</details>'
     )
     return bldg_table + sec_table
 
@@ -711,12 +714,12 @@ def generate_html_report(
 
     tep = active.get("tep") or {}
     insol = active.get("insolation") or {}
-    dom_rf = active.get("dom_rf_audit") or tep.get("dom_rf_audit") or {}
     geo = active.get("geo_center") or {}
     dims = active.get("site_dimensions") or []
     dims_str = f"{dims[0]} × {dims[1]} м" if len(dims) == 2 else "—"
     red_lines = active.get("red_lines_paths") or []
     buildings_cnt = len(active.get("buildings") or [])
+    sections_cnt = len(active.get("sections") or [])
 
     svg_plan = _build_2d_svg(active)
     donut_svg = _build_balance_donut_svg(active.get("balance_shares") or {})
@@ -740,42 +743,70 @@ def generate_html_report(
     else:
         insol_block = '<div class="subcard"><h3>Инсоляция (СанПиН 1.2.3685-21)</h3><p class="muted">Не рассчитывалась.</p></div>'
 
-    dom_rf_block = ""
-    if dom_rf:
-        dom_rf_block = f"""
-        <div class="subcard">
-          <h3>Стандарт КРТ ДОМ.РФ {_badge(dom_rf.get('is_compliant'), 'Соответствует', 'Ниже нормы')}</h3>
-          <div class="kv-grid">
-            <div><span class="kv-k">Модель:</span> <span class="kv-v">{_esc(dom_rf.get('model_name') or dom_rf.get('model_id'))}</span></div>
-            <div><span class="kv-k">Индекс качества:</span> <span class="kv-v"><strong>{_fmt_float(dom_rf.get('overall_score_percent') or dom_rf.get('score_percent'), 1)}%</strong></span></div>
-            <div><span class="kv-k">Макс. длина фасада:</span> <span class="kv-v">{_fmt_float(dom_rf.get('max_facade_length_m'), 1)} м {_badge(dom_rf.get('is_facade_length_compliant'), 'ОК', 'Превышение')}</span></div>
-            <div><span class="kv-k">Двор D/H:</span> <span class="kv-v">{_fmt_float(dom_rf.get('courtyard_ratio_dh'), 2)} {_badge(dom_rf.get('is_courtyard_ratio_compliant'), 'ОК', 'Ниже нормы')}</span></div>
-            <div><span class="kv-k">Доля акцентов:</span> <span class="kv-v">{_fmt_float(dom_rf.get('accent_share_percent'), 1)}% {_badge(dom_rf.get('is_accent_share_compliant'), 'ОК', 'Отклонение')}</span></div>
-            <div><span class="kv-k">Активный фронт:</span> <span class="kv-v">{_fmt_float(dom_rf.get('active_front_share_percent'), 1)}% {_badge(dom_rf.get('is_active_front_compliant'), 'ОК', 'Ниже нормы')}</span></div>
-          </div>
-        </div>
-        """
+    logo_path = Path(__file__).resolve().parents[2] / "dashboard_studio" / "assets" / "logo_mpt_dark.png"
+    if logo_path.is_file():
+        b64_logo = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        report_brand_html = (
+            f'<div class="bp-report-brand">'
+            f'<img src="data:image/png;base64,{b64_logo}" alt="BIMPRO МПТ" style="height:40px; width:auto; display:block;" />'
+            f'</div>'
+        )
+    else:
+        report_brand_html = (
+            '<div class="bp-report-brand">'
+            '<div class="bp-report-lockup">'
+            '<svg width="132" height="26" viewBox="0 0 2555.8 505.2" xmlns="http://www.w3.org/2000/svg" aria-label="bimpro">'
+            '<path fill="#E64214" d="M103.5,414.4H0v-259h103.6L103.5,414.4L103.5,414.4z M0,103.6V0h517.9v51.8v310.7v51.9H155.4V310.8h259V259h-259V155.4h259v-51.8H0z"/>'
+            '<path fill="#FFFFFF" d="M958.9,333.5L958.9,333.5V171.7H756.7v161.8L958.9,333.5L958.9,333.5z M675.8,414.4V0h80.9v90.9h283.1v323.5H675.8z"/>'
+            '<path fill="#FFFFFF" d="M1080.2,414.4L1080.2,414.4V90.9h80.9v323.5H1080.2z M1080.2,0h80.9v70.6h-80.9L1080.2,0L1080.2,0z"/>'
+            '<polygon fill="#FFFFFF" points="1201.6,414.4 1201.6,90.9 1565.5,90.9 1565.5,414.4 1484.7,414.4 1484.7,171.7 1424,171.7 1424,414.4 1343.1,414.4 1343.1,171.7 1282.4,171.7 1282.4,414.4"/>'
+            '<path fill="#FFFFFF" d="M1889.1,333.5L1889.1,333.5V171.7h-202.2v161.8H1889.1z M1606,505.2V90.9h364v323.5h-283.1v90.9H1606z"/>'
+            '<polygon fill="#FFFFFF" points="2091.3,171.7 2091.3,414.4 2010.4,414.4 2010.4,90.9 2151.8,90.9 2151.8,171.7"/>'
+            '<path fill="#FFFFFF" d="M2475,333.5L2475,333.5V171.7h-202.2v161.8H2475z M2191.9,90.9h364v323.5h-364V90.9z"/>'
+            '</svg>'
+            '<span class="bp-report-dir">МПТ</span>'
+            '</div>'
+            '<span class="bp-report-tag">МОДУЛЬНОЕ ПРОЕКТИРОВАНИЕ ЗДАНИЙ</span>'
+            '</div>'
+        )
+
+    fonts_dir = Path(__file__).resolve().parents[2] / "dashboard_studio" / "fonts"
+    font_faces: list[str] = []
+    for fname, family, weight in (
+        ("BebasNeue-Bold.ttf", "Bebas Neue", 700),
+        ("Onest-Regular.ttf", "Onest", 400),
+        ("Onest-Medium.ttf", "Onest", 500),
+        ("Onest-SemiBold.ttf", "Onest", 600),
+    ):
+        fpath = fonts_dir / fname
+        if fpath.is_file():
+            b64_f = base64.b64encode(fpath.read_bytes()).decode("ascii")
+            font_faces.append(
+                f"@font-face {{ font-family: '{family}'; src: url('data:font/ttf;base64,{b64_f}') format('truetype'); font-weight: {weight}; font-style: normal; font-display: swap; }}"
+            )
+    font_faces_css = "\n    ".join(font_faces)
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SiteEval MVP — Отчёт ({_esc(active.get('variant_name'))})</title>
+  <title>BIMPRO МПТ — Отчёт ({_esc(active.get('variant_name'))})</title>
   <style>
+    {font_faces_css}
     :root {{
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #2563eb;
-      --ok-bg: #dcfce7;
-      --ok-fg: #166534;
-      --fail-bg: #fee2e2;
-      --fail-fg: #991b1b;
-      --info-bg: #dbeafe;
-      --info-fg: #1e40af;
+      --bg: #F8F8F8;
+      --card: #FFFFFF;
+      --text: #1B1B1B;
+      --muted: #7A7A7A;
+      --border: #CFCECE;
+      --accent: #E64317;
+      --ok-bg: rgba(22, 163, 74, 0.10);
+      --ok-fg: #16A34A;
+      --fail-bg: rgba(220, 38, 38, 0.10);
+      --fail-fg: #DC2626;
+      --info-bg: rgba(230, 67, 23, 0.10);
+      --info-fg: #931913;
     }}
     * {{ box-sizing: border-box; }}
     body {{
@@ -783,7 +814,7 @@ def generate_html_report(
       padding: 24px;
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      font-family: 'Onest', sans-serif;
       font-size: 13.5px;
       line-height: 1.45;
     }}
@@ -795,29 +826,75 @@ def generate_html_report(
       gap: 16px;
     }}
     .header {{
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      color: #ffffff;
-      border-radius: 12px;
-      padding: 20px 24px;
+      background: #1B1B1B;
+      color: #FFFFFF;
+      border-bottom: 3px solid #E64317;
+      border-radius: 8px;
+      padding: 18px 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
       flex-wrap: wrap;
     }}
-    .header h1 {{ margin: 0 0 4px; font-size: 20px; font-weight: 700; }}
-    .header .meta {{ font-size: 12.5px; color: #cbd5e1; }}
-    .btn-print {{
-      background: #3b82f6;
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      padding: 9px 16px;
+    .bp-report-brand {{
+      display: inline-flex;
+      flex-direction: column;
+      width: max-content;
+      margin-bottom: 8px;
+    }}
+    .bp-report-lockup {{
+      position: relative;
+      display: inline-flex;
+      align-items: flex-end;
+      padding-top: 11px;
+      width: fit-content;
+    }}
+    .bp-report-dir {{
+      position: absolute;
+      top: 0;
+      right: 0;
+      font-family: 'Bebas Neue', Arial, sans-serif;
+      font-weight: 700;
       font-size: 13px;
+      line-height: 0.85;
+      letter-spacing: 0.04em;
+      color: #E64317;
+      text-transform: uppercase;
+    }}
+    .bp-report-tag {{
+      display: block;
+      margin-top: 3px;
+      font-size: 6.1px;
       font-weight: 600;
+      letter-spacing: 0.015em;
+      color: #CFCECE;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }}
+    .header h1 {{
+      margin: 0 0 4px;
+      font-family: 'Bebas Neue', 'Onest', Arial, sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }}
+    .header .meta {{ font-size: 12px; color: #CFCECE; }}
+    .btn-print {{
+      background: #E64317;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-family: 'Bebas Neue', 'Onest', Arial, sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
       cursor: pointer;
     }}
-    .btn-print:hover {{ background: #2563eb; }}
+    .btn-print:hover {{ background: #C83610; }}
     .card {{
       background: var(--card);
       border: 1px solid var(--border);
@@ -881,6 +958,20 @@ def generate_html_report(
     .data-table thead th {{ background: #f8fafc; font-weight: 700; color: #334155; }}
     .data-table tfoot .total-row th {{ background: #f1f5f9; font-weight: 700; color: #0f172a; border-top: 2px solid #cbd5e1; }}
     .compact-table th, .compact-table td {{ padding: 5px 7px; font-size: 11.5px; }}
+    .sec-details {{
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: #fafafa;
+    }}
+    .sec-details summary {{
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text);
+      user-select: none;
+    }}
     .compare-table .active-col {{ background: #eff6ff; }}
     .plan-wrap {{
       border: 1px solid var(--border);
@@ -923,10 +1014,11 @@ def generate_html_report(
   <div class="container">
     <header class="header">
       <div>
-        <h1>SiteEval MVP — Отчёт по застройке</h1>
+        {report_brand_html}
+        <h1>Отчёт по застройке и ТЭП</h1>
         <div class="meta">
           {_esc(now_str)} · Сценарий: <strong>{_esc(active.get('variant_name'))}</strong>
-          ({ _esc(active.get('region_name')) })
+          ({ _esc(active.get('region_name')) }) · SiteEval MVP
         </div>
       </div>
       <button type="button" class="btn-print no-print" onclick="window.print()">Печать / Сохранить в PDF</button>
@@ -938,7 +1030,7 @@ def generate_html_report(
         <div class="kpi"><div class="kpi-label">Площадь участка</div><div class="kpi-val">{_fmt_int(active.get('site_area_sqm'))} м²</div><div class="muted">{_fmt_float(active.get('site_area_ha'), 2)} га</div></div>
         <div class="kpi"><div class="kpi-label">Застраиваемая площадь</div><div class="kpi-val">{_fmt_int(active.get('buildable_area_sqm'))} м²</div><div class="muted">{_pct_str(active.get('buildable_area_sqm'), active.get('site_area_sqm'))} · {_esc(dims_str)}</div></div>
         <div class="kpi"><div class="kpi-label">Общая площадь (GFA)</div><div class="kpi-val">{_fmt_int(tep.get('gfa'))} м²</div><div class="muted">Кз {_fmt_float(float(tep.get('bcr') or 0) * 100, 1)}% · КИТ {_fmt_float(tep.get('far'), 2)}</div></div>
-        <div class="kpi"><div class="kpi-label">Квартиры / Население</div><div class="kpi-val">{_fmt_int(tep.get('apartments_total'))} кв.</div><div class="muted">{_fmt_int(tep.get('population'))} чел.</div></div>
+        <div class="kpi"><div class="kpi-label">Квартиры / Объём</div><div class="kpi-val">{_fmt_int(tep.get('apartments_total'))} кв.</div><div class="muted">{buildings_cnt} корп. · {sections_cnt} секц.</div></div>
       </div>
       <div class="kv-grid">
         <div><span class="kv-k">Кадастровый номер:</span> <span class="kv-v">{_esc(active.get('cadastral_number') or 'Концептуальный участок')}</span></div>
@@ -987,11 +1079,8 @@ def generate_html_report(
     </div>
 
     <section class="card">
-      <h2>Инсоляция и аудит ДОМ.РФ</h2>
-      <div class="grid-2">
-        {insol_block}
-        {dom_rf_block}
-      </div>
+      <h2>Инсоляция (СанПиН 1.2.3685-21)</h2>
+      {insol_block}
     </section>
 
     <section class="card">

@@ -70,12 +70,12 @@ class TestHtmlReport(unittest.TestCase):
             self.assertIn('class="donut-svg"', html_str)
             self.assertIn('class="bars-svg"', html_str)
             self.assertIn("ТЭП и процентные показатели", html_str)
-            self.assertIn("Выход продаваемой площади", html_str)
-            self.assertIn("Малогабаритные (Ст+1к)", html_str)
+            self.assertIn("Продаваемая площадь (жильё + комм.)", html_str)
             self.assertIn("Покорпусная ведомость застройки", html_str)
             self.assertIn("Посекционная детализация", html_str)
+            self.assertIn('class="sec-details"', html_str)
             self.assertIn("Инсоляция (СанПиН 1.2.3685-21)", html_str)
-            self.assertIn("Стандарт КРТ ДОМ.РФ", html_str)
+            self.assertNotIn("Стандарт КРТ ДОМ.РФ", html_str)
 
             # ЗОУИТ и парковки временно исключены из отчёта
             self.assertNotIn("ЗОУИТ", html_str)

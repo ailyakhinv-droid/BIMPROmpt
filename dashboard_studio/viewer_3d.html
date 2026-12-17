@@ -13,22 +13,85 @@
     }
   </script>
   <style>
-    :root {
-      --ink: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
+    @font-face {
+      font-family: 'Bebas Neue';
+      src: url('./fonts/BebasNeue-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Onest';
+      src: url('./fonts/Onest-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Onest';
+      src: url('./fonts/Onest-Medium.ttf') format('truetype');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Onest';
+      src: url('./fonts/Onest-SemiBold.ttf') format('truetype');
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root,
+    [data-theme="light"] {
+      --bp-orange: #E64317;
+      --bp-orange-hover: #C83610;
+      --bp-orange-soft: rgba(230, 67, 23, 0.12);
+      --bp-bg-card: #FFFFFF;
+      --bp-bg-panel: #F8F8F8;
+      --bp-bg-subtle: #F1F1F1;
+      --bp-bg-canvas: #EDEDED;
+      --bp-text-primary: #1B1B1B;
+      --bp-text-secondary: #525252;
+      --bp-text-muted: #7A7A7A;
+      --bp-border: #CFCECE;
+      --bp-border-subtle: #E5E5E5;
+      --bp-shadow-float: 0 6px 20px rgba(27, 27, 27, 0.14);
+      --ink: var(--bp-text-primary);
+      --muted: var(--bp-text-muted);
+      --border: var(--bp-border);
       --panel-bg: rgba(255, 255, 255, 0.96);
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
+      --accent: var(--bp-orange);
+      --accent-hover: var(--bp-orange-hover);
+    }
+    [data-theme="dark"] {
+      --bp-orange: #E64317;
+      --bp-orange-hover: #F05429;
+      --bp-orange-soft: rgba(230, 67, 23, 0.20);
+      --bp-bg-card: #222222;
+      --bp-bg-panel: #1B1B1B;
+      --bp-bg-subtle: #2A2A2A;
+      --bp-bg-canvas: #121212;
+      --bp-text-primary: #FFFFFF;
+      --bp-text-secondary: #CFCECE;
+      --bp-text-muted: #8E8E93;
+      --bp-border: #333333;
+      --bp-border-subtle: #292929;
+      --bp-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --ink: var(--bp-text-primary);
+      --muted: var(--bp-text-muted);
+      --border: var(--bp-border);
+      --panel-bg: rgba(27, 27, 27, 0.95);
+      --accent: var(--bp-orange);
+      --accent-hover: var(--bp-orange-hover);
     }
     * { box-sizing: border-box; }
-    html, body {
+    html, body, .maplibregl-map {
       height: 100%;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: var(--ink);
-      background: #f4f2ed;
+      font-family: 'Onest', sans-serif !important;
+      color: var(--bp-text-primary);
+      background: var(--bp-bg-canvas);
       overflow: hidden;
     }
     #map-container {
@@ -349,35 +412,40 @@
 
     .v3d-floating-legend {
       position: absolute;
-      top: 14px;
+      top: 62px;
       left: 14px;
       z-index: 25;
       width: 248px;
-      max-height: calc(100% - 110px);
+      max-height: calc(100% - 145px);
       overflow-y: auto;
-      background: rgba(255, 255, 255, 0.94);
+      background: var(--bp-bg-card);
       backdrop-filter: blur(8px);
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+      border: 1px solid var(--bp-border);
+      border-radius: 8px;
+      box-shadow: var(--bp-shadow-float);
       font-size: 11.5px;
-      color: #334155;
+      color: var(--bp-text-secondary);
     }
     .v3d-floating-legend-controls {
       padding: 7px 10px 6px;
-      border-bottom: 1px solid #e2e8f0;
-      background: rgba(248, 250, 252, 0.7);
+      border-bottom: 1px solid var(--bp-border-subtle);
+      background: var(--bp-bg-panel);
     }
     .v3d-floating-legend-controls select {
       width: 100%;
-      padding: 4px 8px;
+      padding: 5px 8px;
+      font-family: 'Onest', Arial, sans-serif;
       font-size: 11.5px;
       font-weight: 600;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--bp-border);
       border-radius: 6px;
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--bp-bg-card);
+      color: var(--bp-text-primary);
       cursor: pointer;
+    }
+    .v3d-floating-legend-controls select:focus {
+      outline: none;
+      border-color: var(--bp-orange);
     }
     .v3d-floating-legend.collapsed .v3d-floating-legend-controls {
       display: none;
@@ -386,19 +454,22 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 7px 10px;
-      background: rgba(248, 250, 252, 0.9);
-      border-bottom: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      background: var(--bp-bg-panel);
+      border-bottom: 1px solid var(--bp-border-subtle);
+      font-family: 'Bebas Neue', 'Onest', Arial, sans-serif;
       font-weight: 700;
-      font-size: 11.5px;
-      color: #0f172a;
+      font-size: 15px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--bp-text-primary);
       cursor: pointer;
       user-select: none;
     }
     .v3d-floating-legend-toggle {
       background: transparent;
       border: none;
-      color: #64748b;
+      color: var(--bp-text-muted);
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -409,6 +480,75 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
+    }
+    [data-theme="dark"] .maplibregl-popup-content {
+      background: var(--bp-bg-card);
+      color: var(--bp-text-primary);
+      border: 1px solid var(--bp-border);
+      box-shadow: var(--bp-shadow-float);
+    }
+    [data-theme="dark"] .maplibregl-popup-tip {
+      border-top-color: var(--bp-bg-card);
+    }
+    .compass-hint {
+      top: 14px !important;
+      right: 54px !important;
+      left: auto !important;
+      bottom: auto !important;
+      background: var(--bp-bg-card) !important;
+      color: var(--bp-text-secondary) !important;
+      border: 1px solid var(--bp-border) !important;
+      box-shadow: var(--bp-shadow-float) !important;
+      font-size: 10.5px !important;
+      padding: 4px 10px !important;
+    }
+    .maplibregl-ctrl-attrib {
+      font-size: 9.5px !important;
+      max-width: 175px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner {
+      display: none !important;
+    }
+    @media (max-width: 780px) {
+      .compass-hint,
+      .maplibregl-ctrl-scale {
+        display: none !important;
+      }
+    }
+    @media (max-width: 560px) {
+      .maplibregl-ctrl-attrib:not(:hover) .maplibregl-ctrl-attrib-inner {
+        display: none !important;
+      }
+      .maplibregl-ctrl-attrib:not(:hover) {
+        width: 24px !important;
+        min-width: 24px !important;
+        padding: 0 !important;
+      }
+    }
+    [data-theme="dark"] .maplibregl-ctrl-group {
+      background: var(--bp-bg-card) !important;
+      border: 1px solid var(--bp-border) !important;
+    }
+    [data-theme="dark"] .maplibregl-ctrl-group button + button {
+      border-top-color: var(--bp-border) !important;
+    }
+    [data-theme="dark"] .maplibregl-ctrl-icon {
+      filter: invert(1) brightness(1.4);
+    }
+    [data-theme="dark"] .maplibregl-ctrl-scale {
+      background: rgba(34, 34, 34, 0.9) !important;
+      color: #FFFFFF !important;
+      border-color: var(--bp-border) !important;
+    }
+    [data-theme="dark"] .maplibregl-ctrl-attrib {
+      background: rgba(27, 27, 27, 0.85) !important;
+      color: var(--bp-text-muted) !important;
+    }
+    [data-theme="dark"] .maplibregl-ctrl-attrib a {
+      color: var(--bp-text-secondary) !important;
     }
     .v3d-floating-legend.collapsed .v3d-floating-legend-body {
       display: none;
@@ -440,7 +580,7 @@
   <button id="btn-show-panel" class="panel-toggle-btn" type="button" style="display: none !important;">☰ Меню и ТЭП</button>
 
   <div class="compass-hint">
-    🖱️ ПКМ / Ctrl + ЛКМ — вращение и наклон | Колесико — зум
+    ПКМ / Ctrl + ЛКМ — вращение и наклон | Колесико — зум
   </div>
 
   <div id="v3d-floating-legend" class="v3d-floating-legend" style="display: none;">
@@ -453,7 +593,7 @@
         <option value="categories" selected>По типу секции</option>
         <option value="floors">По этажности (градиент)</option>
         <option value="buildings">По корпусам</option>
-        <option value="insolation">☀️ Инсоляция (СанПиН)</option>
+        <option value="insolation">Инсоляция (СанПиН)</option>
         <option value="neutral">Нейтральный архитектурный</option>
       </select>
     </div>
@@ -710,7 +850,7 @@
     if (!errEl) {
       errEl = document.createElement('div');
       errEl.id = 'v3d-error-banner';
-      errEl.style.cssText = 'position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); max-width:480px; width:90%; padding:24px 28px; background:#ffffff; border:1.5px solid #ef4444; border-radius:14px; box-shadow:0 16px 40px rgba(15,23,42,0.2); z-index:9999; text-align:center; font-family:sans-serif; color:#0f172a;';
+      errEl.style.cssText = 'position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); max-width:480px; width:90%; padding:24px 28px; background:#ffffff; border:1.5px solid #ef4444; border-radius:14px; box-shadow:0 16px 40px rgba(15,23,42,0.2); z-index:9999; text-align:center; font-family:\'Onest\', sans-serif; color:#0f172a;';
       document.body.appendChild(errEl);
     }
     errEl.innerHTML = `
@@ -1504,7 +1644,7 @@
         const content = `
           <div class="popup-title">${p.name || 'Окружающее здание'}</div>
           <div class="popup-row"><span class="popup-label">Тип объекта:</span><span class="popup-val">${p.building_type || 'Здание'}</span></div>
-          <div class="popup-row"><span class="popup-label">ID OSM:</span><span class="popup-val" style="font-family:monospace;font-size:11px;">${p.id || '-'}</span></div>
+          <div class="popup-row"><span class="popup-label">ID OSM:</span><span class="popup-val" style="font-family:'Onest',sans-serif;font-size:11px;">${p.id || '-'}</span></div>
           <div class="popup-row"><span class="popup-label">Высота:</span><span class="popup-val" id="pop-cur-h-text"><strong>${curH.toFixed(1)} м</strong> (${curL} эт.)${isOvr ? ' <span style="color:#2563eb;font-weight:700;">(изменено)</span>' : ''}</span></div>
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
             <div style="font-weight:600;font-size:11.5px;margin-bottom:6px;color:#1e293b;">Изменить высоту здания:</div>
@@ -1859,9 +1999,21 @@
     }
   }
 
+  // Инициализация темы из localStorage при открытии
+  try {
+    const savedTheme = localStorage.getItem('bimprompt-theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    }
+  } catch (_) {}
+
   // Единый слушатель сообщений от родительского окна
   window.addEventListener('message', function(e) {
     if (!e.data) return;
+    if (e.data.type === 'SET_THEME' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      document.documentElement.setAttribute('data-theme', e.data.theme);
+      return;
+    }
     if (e.data.type === 'loadData' && e.data.data) {
       updateViewerData(e.data.data);
       if (e.data.basemap && map) {
